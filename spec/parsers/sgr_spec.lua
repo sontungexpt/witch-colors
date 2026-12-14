@@ -78,7 +78,7 @@ local function find_and_resolve(subject, row)
         return nil, nil
     end
 
-    return parser.resolve(parser, found, BUFNR, row or 0), found
+    return parser.resolve(parser, found, subject, BUFNR, row or 0), found
 end
 
 local ESC = string.char(0x1B)

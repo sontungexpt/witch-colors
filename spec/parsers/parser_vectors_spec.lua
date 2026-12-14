@@ -63,6 +63,10 @@ vim.api.nvim_buf_is_loaded = function()
     return true
 end
 
+vim.api.nvim_buf_get_name = function()
+    return ""
+end
+
 vim.api.nvim_buf_get_lines = function()
     local lines = {}
 
@@ -72,6 +76,25 @@ vim.api.nvim_buf_get_lines = function()
 
     return lines
 end
+
+vim.api.nvim_get_option_value = function(name)
+    if name == "filetype" then
+        return ""
+    end
+    return nil
+end
+
+vim.uv = vim.uv or {
+    fs_stat = function() return nil end,
+    fs_open = function() return nil end,
+    fs_fstat = function() return nil end,
+    fs_read = function() return nil end,
+    fs_close = function() return true end,
+}
+vim.fs = vim.fs or {
+    normalize = function(path) return path end,
+    dirname = function(path) return path:match("^(.*)/") or "." end,
+}
 
 local function set_context(text)
     context_lines = {}
@@ -159,12 +182,14 @@ local PARSER_ORDER = {
     "var_usage",
 }
 
+local hex_parser = require("witch-colors.parsers.hex")
+
 local PARSERS = {
-    hex = config.current.parsers.hex,
-    short_hex = config.current.parsers.short_hex,
+    hex = vim.tbl_extend("force", {}, config.current.parsers.hex, hex_parser, { config = { short = false } }),
+    short_hex = vim.tbl_extend("force", {}, hex_parser, { config = { short = true } }),
     rgb = require("witch-colors.parsers.rgb"),
     hsl = require("witch-colors.parsers.hsl"),
-    hsl_bare = require("witch-colors.parsers.hsl-bare"),
+    hsl_bare = require("witch-colors.parsers.hsl.bare"),
     css_named = require("witch-colors.parsers.css-named"),
     sgr = require("witch-colors.parsers.sgr"),
     tailwind = require("witch-colors.parsers.tailwind"),
@@ -473,6 +498,10 @@ local function resolve_pattern(parser, input, row)
 end
 
 local function resolve_decorations(parser, input, row)
+    if type(parser.parse) == "function" then
+        return parser.parse(parser, input, BUFNR, row) or {}
+    end
+
     local matches = collect_matches(input, resolve_pattern(parser, input, row))
     local decorations = {}
 
@@ -481,7 +510,7 @@ local function resolve_decorations(parser, input, row)
         local decoration
 
         if parser.resolve then
-            decoration = parser.resolve(parser, match, BUFNR, row)
+            decoration = parser.resolve(parser, match, input, BUFNR, row)
         else
             decoration = {
                 color = match.value,
@@ -595,10 +624,14 @@ it("vector file contains cases for every parser", function()
 end)
 
 for _, parser_id in ipairs(PARSER_ORDER) do
-    it(parser_id .. " exposes pattern", function()
+    it(parser_id .. " exposes pattern or parse", function()
         local parser = PARSERS[parser_id]
-        local pattern_type = type(parser.pattern)
+        if type(parser.parse) == "function" then
+            assert.is_true(true)
+            return
+        end
 
+        local pattern_type = type(parser.pattern)
         assert.is_true(pattern_type == "string" or pattern_type == "table" or pattern_type == "function",
             parser_id .. ": pattern must be a string, table, or function")
 

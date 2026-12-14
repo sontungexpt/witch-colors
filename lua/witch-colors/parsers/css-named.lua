@@ -1,42 +1,49 @@
---- CSS named color source.
+--- CSS named color parser.
 ---
---- Supports all CSS named colors, including:
----   - Standard color names
----   - Gray and grey aliases
----   - Aqua and cyan aliases
----   - Fuchsia and magenta aliases
----   - Rebecca purple
----
---- Matching is case-insensitive.
---- Color names must not be part of a larger identifier.
+--- Supports CSS named colors from the palette (case-insensitive):
+---   red
+---   rebeccapurple
+---   RebeccaPurple
 
 local str_lower = string.lower
-
+local str_sub = string.sub
+local str_find = string.find
 local PALETTE = require("witch-colors.palette.css")
 
--- Match a complete alphabetic color name.
---
--- The leading frontier prevents matching inside identifiers.
--- The trailing frontier rejects word characters, underscores, and hyphens.
-local CSS_NAMED_COLOR_PATTERN = "%f[%a][%a]+%f[^%w_%-]"
-
 ---@type witch-colors.Parser
-return {
-    pattern = {
-        CSS_NAMED_COLOR_PATTERN,
-    },
+local M = {}
 
-    resolve = function(_parser, match, _bufnr, _row)
-        local color = PALETTE[str_lower(match.value)]
+-- Min-length 3 in pattern; max-length 20 checked before lookup.
+local WORD_PAT = "%f[%a]%a%a%a*%f[^%w_%-]"
 
-        if color == nil then
-            return nil
-        end
+---Scan a line for CSS named colors.
+function M.parse(_parser, line)
+	local marks, n
+	local init = 1
+	local len = #line
 
-        return {
-            color = color,
-            col_start = match.col_start,
-            col_end = match.col_end,
-        }
-    end,
-}
+	while init <= len do
+		local s, e = str_find(line, WORD_PAT, init)
+		if not s then break end
+
+		local wlen = e - s + 1
+		if wlen <= 20 then
+			local color = PALETTE[str_lower(str_sub(line, s, e))]
+			if color then
+				n = (n or 0) + 1
+				marks = marks or {}
+				marks[n] = {
+					color = color,
+					col_start = s - 1,
+					col_end = e,
+				}
+			end
+		end
+
+		init = e + 1
+	end
+
+	return marks
+end
+
+return M

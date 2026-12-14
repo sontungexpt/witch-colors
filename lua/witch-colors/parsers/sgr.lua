@@ -1,60 +1,27 @@
 -- ============================================================================
--- Unified SGR color parser
+-- ANSI/SGR color parser.
 --
--- Targets:
---   38 = foreground (fg)
---   48 = background (bg)
---   58 = underline color (sp)
+-- Supports:
+--   ESC[31m                 (basic ANSI)
+--   ESC[38;5;208m           (256-color indexed)
+--   ESC[38;2;255;128;0m     (truecolor)
+--   ESC[48:2::255:128:0m    (ISO/colon form)
+--   CSI variants: \e[, [, [, etc.
 --
--- ANSI:
---   30-37, 40-47
---   90-97, 100-107 (aixterm extension)
---
--- Indexed:
---   38;5;N / 48;5;N
---   38:5:N / 48:5:N
---
--- Truecolor:
---   38;2;R;G;B / 48;2;R;G;B
---   38:2::R:G:B / 48:2::R:G:B
---   38:2:CSID:R:G:B / 48:2:CSID:R:G:B
---
--- Compatibility forms (de facto xterm/mixed extensions, not T.416):
---   38;5:N
---   38;2;R;G;B
---   38;2:CSID:R:G:B
---
--- ISO color modes:
---   0 = implementation-defined; ignored
---   1 = transparent; represented as "NONE"
---   2 = RGB
---   3 = CMY
---   4 = CMYK
---   5 = indexed
---
--- Empty parameter elements use the SGR default value (0), and empty elements
--- at the end of the parameter substring may be omitted (ITU-T T.416 13.1.8).
--- Therefore `38:2::255:128` is equivalent to `38:2::255:128:0`.
---
--- Resets:
---   0  = fg + bg + sp
---   39 = fg
---   49 = bg
---   59 = sp
---
--- Other SGR attributes are ignored.
--- This source returns only witch-colors.DecorationWithColor.
+-- Notes: fg/bg/underline targets, resets, mixed colon/semicolon forms.
 -- ============================================================================
 
 local byte = string.byte
 local char = string.char
 local floor = math.floor
 
+local BYTE = require("witch-colors.parsers.shared").BYTE
+
 -- ============================================================================
 -- Parser configuration
 -- ============================================================================
 
---- @class witch-colors.parsers.Sgr.Config
+--- @class witch-colors.parsers.sgr.Config
 --- Raw 0x9B can be a UTF-8 continuation byte, so keep it disabled by default.
 --- @field raw_c1 boolean
 --- Non-standard colon RGB shorthand: 38:2:R:G:B. T.416 requires the
@@ -68,7 +35,7 @@ local floor = math.floor
 --- are not applied.
 --- @field cmy_cmyk boolean
 
---- @type witch-colors.parsers.Sgr.Config
+--- @type witch-colors.parsers.sgr.Config
 local DEFAULT_CONFIG = {
 	raw_c1 = false,
 	legacy_rgb = false,
@@ -76,45 +43,31 @@ local DEFAULT_CONFIG = {
 	cmy_cmyk = true,
 }
 
---- Validate and normalize `parser.config`.
----
---- Parser config is not merged by the core. It may be nil, malformed, or
---- changed at runtime, so every field is checked before use.
----
---- @param parser witch-colors.Parser|nil
---- @return witch-colors.parsers.Sgr.Config
+--- Validate and normalize `parser.config` (boolean fields only).
+---@param parser witch-colors.ParserSpec|table|nil
+---@return witch-colors.parsers.sgr.Config
 local function read_config(parser)
 	local user = type(parser) == "table" and parser.config or nil
-	if type(user) ~= "table" then
-		user = nil
-	end
+	if type(user) ~= "table" then return DEFAULT_CONFIG end
 
-	local function option(key, default)
-		local value = user and user[key]
-		if type(value) == "boolean" then
-			return value
-		end
-		return default
+	local cfg = {}
+	for k, default in pairs(DEFAULT_CONFIG) do
+		local v = user[k]
+		cfg[k] = (type(v) == "boolean") and v or default
 	end
-
-	return {
-		raw_c1 = option("raw_c1", DEFAULT_CONFIG.raw_c1),
-		legacy_rgb = option("legacy_rgb", DEFAULT_CONFIG.legacy_rgb),
-		mixed_sep = option("mixed_sep", DEFAULT_CONFIG.mixed_sep),
-		cmy_cmyk = option("cmy_cmyk", DEFAULT_CONFIG.cmy_cmyk),
-	}
+	return cfg
 end
 
 -- ============================================================================
 -- Constants
 -- ============================================================================
 
-local SEMICOLON = 59
-local COLON = 58
-local TERMINATOR = 109
+local SEMICOLON = BYTE.SEMICOLON
+local COLON = BYTE.COLON
+local TERMINATOR = BYTE.LOWER_M
 
-local DIGIT_ZERO = 48
-local DIGIT_NINE = 57
+local DIGIT_ZERO = BYTE.DIGIT_0
+local DIGIT_NINE = BYTE.DIGIT_9
 
 local ESC = char(0x1B)
 local CSI_UTF8 = char(0xC2, 0x9B)
@@ -488,7 +441,7 @@ end
 --- @param index integer
 --- @param last integer
 --- @param mode integer
---- @param options witch-colors.parsers.Sgr.Config
+--- @param options witch-colors.parsers.sgr.Config
 --- @return integer|string|nil color
 --- @return integer next_index
 local function read_colon_fields(value, index, last, mode, options)
@@ -620,7 +573,7 @@ local function read_colon_fields(value, index, last, mode, options)
 	end
 
 	-- Transparent color.
-	-- witch-colors.Decoration supports the explicit "NONE" value.
+	-- witch-colors.ColorMark supports the explicit "NONE" value.
 	if mode == 1 then
 		if field_count == 0 then
 			return "NONE", index
@@ -680,7 +633,7 @@ end
 --- @param value string
 --- @param index integer
 --- @param last integer
---- @param options witch-colors.parsers.Sgr.Config
+--- @param options witch-colors.parsers.sgr.Config
 --- @return integer|string|nil color
 --- @return integer next_index
 local function read_extended_color(value, index, last, options)
@@ -816,7 +769,7 @@ end
 --- @param value string
 --- @param index integer
 --- @param last integer
---- @param options witch-colors.parsers.Sgr.Config
+--- @param options witch-colors.parsers.sgr.Config
 --- @return integer|string|nil fg
 --- @return integer|string|nil bg
 --- @return integer|string|nil sp
@@ -914,8 +867,8 @@ return {
 	---@param match witch-colors.PatternMatch
 	---@param _bufnr integer
 	---@param _row integer
-	---@return witch-colors.SemanticColorDecoration|nil
-	resolve = function(parser, match, _bufnr, _row)
+	---@return witch-colors.SemanticColorMark|nil
+	resolve = function(parser, match, _line, _bufnr, _row)
 		local value = match.value
 		local len = #value
 

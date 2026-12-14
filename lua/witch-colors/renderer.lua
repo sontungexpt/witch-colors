@@ -1,6 +1,6 @@
-local type, tostring, tonumber = type, tostring, tonumber
+local type, tonumber = type, tonumber
 local str_sub, str_byte = string.sub, string.byte
-local concat = table.concat
+local concat, tbl_sort = table.concat, table.sort
 
 local bit = bit or require("bit")
 local band, rshift = bit.band, bit.rshift
@@ -85,7 +85,7 @@ local hl_group_cache = {}
 local normal_bg = nil
 
 api.nvim_create_autocmd("ColorScheme", {
-    group = api.nvim_create_augroup("__witch-colors-drawer__", { clear = true }),
+    group = api.nvim_create_augroup("witch-colors.renderer.colorscheme", { clear = true }),
     callback = function()
         hl_group_cache = {}
         rgb_cache = {}
@@ -98,7 +98,7 @@ api.nvim_create_autocmd("ColorScheme", {
 -- ============================================================================
 
 --- Refresh the Normal background and invalidate backdrop-dependent colors.
-local function update_normal_bg()
+local function sync_normal_bg()
     local new_bg = api.nvim_get_hl(0, NORMAL_HL_GROUP_OPTS).bg
         or (vim.o.background == "dark" and BLACK or WHITE)
 
@@ -258,7 +258,7 @@ end
 --- @param bg integer Background RGB.
 --- @param alpha number Opacity in [0, 1].
 --- @return integer
-local function blend(fg, bg, alpha)
+local function blend_rgb(fg, bg, alpha)
     local fr = band(rshift(fg, RED_SHIFT), CHANNEL_MASK)
     local fg_g = band(rshift(fg, GREEN_SHIFT), CHANNEL_MASK)
     local fb = band(fg, CHANNEL_MASK)
@@ -301,7 +301,7 @@ local function resolve_color(color)
     if alpha == ALPHA_ZERO then
         resolved = normal_bg
     elseif alpha < ALPHA_FULL then
-        resolved = blend(rgb, normal_bg, alpha / ALPHA_FULL)
+        resolved = blend_rgb(rgb, normal_bg, alpha / ALPHA_FULL)
     else
         resolved = rgb
     end
@@ -370,10 +370,10 @@ end
 ---   1. The attribute mask.
 ---   2. The values of fg, bg, sp, and blend, when present.
 ---
---- @param mark witch-colors.RowDecoration
+--- @param mark witch-colors.RowColorMark
 --- @return vim.api.keyset.highlight|nil attrs
 --- @return string|nil cache_key
-local function resolve_highlight(mark)
+local function build_hl_attrs(mark)
     local attrs = {}
     local mask = 0
 
@@ -432,7 +432,7 @@ local function resolve_highlight(mark)
     end
 
     if key_count > 1 then
-        table.sort(key_values, number_string_less)
+        tbl_sort(key_values, number_string_less)
     end
 
     --- Add the mask to the end of the key values
@@ -445,10 +445,10 @@ local function resolve_highlight(mark)
 end
 
 --- Get or define a highlight group for the complete mark.
---- @param mark witch-colors.RowDecoration
+--- @param mark witch-colors.RowColorMark
 --- @return string|nil
-local function define_hl_group(mark)
-    local attrs, key = resolve_highlight(mark)
+local function ensure_hl_group(mark)
+    local attrs, key = build_hl_attrs(mark)
     if not attrs then return nil end
     --- @cast key string
 
@@ -467,14 +467,14 @@ end
 -- Rendering
 -- ============================================================================
 
---- Draw a jewelry symbol as inline virtual text.
+--- Draw a color swatch symbol as inline virtual text.
 --- @param bufnr integer
---- @param mark witch-colors.RowDecoration
-local function draw_ornament(bufnr, mark)
-    local hl_group = define_hl_group(mark)
+--- @param mark witch-colors.RowColorMark
+local function draw_swatch(bufnr, mark)
+    local hl_group = ensure_hl_group(mark)
 
-    local side = mark.ornament_side or "left"
-    local text = mark.ornament or ""
+    local side = mark.swatch_side or "left"
+    local text = mark.swatch or ""
     local row = mark.row
 
     local anchor_col = side == "left" and mark.col_start or mark.col_end
@@ -518,9 +518,9 @@ end
 
 --- Apply a highlight to the mark's byte range.
 --- @param bufnr integer
---- @param mark witch-colors.RowDecoration
-local function highlight_span(bufnr, mark)
-    local hl_group = define_hl_group(mark)
+--- @param mark witch-colors.RowColorMark
+local function draw_span(bufnr, mark)
+    local hl_group = ensure_hl_group(mark)
     if not hl_group then return end
 
     nvim_buf_set_extmark(bufnr, NAMESPACE_ID, mark.row, mark.col_start, {
@@ -532,12 +532,12 @@ end
 
 --- Render a single normalized mark.
 --- @param bufnr integer
---- @param mark witch-colors.RowDecoration
-local function render_decoration(bufnr, mark)
-    if mark.ornament and mark.ornament ~= "" then
-        draw_ornament(bufnr, mark)
+--- @param mark witch-colors.RowColorMark
+local function draw_mark(bufnr, mark)
+    if mark.swatch and mark.swatch ~= "" then
+        draw_swatch(bufnr, mark)
     else
-        highlight_span(bufnr, mark)
+        draw_span(bufnr, mark)
     end
 end
 
@@ -556,20 +556,20 @@ end
 
 --- Render a single mark.
 --- @param bufnr integer
---- @param mark witch-colors.RowDecoration
+--- @param mark witch-colors.RowColorMark
 function M.render(bufnr, mark)
-    update_normal_bg()
-    render_decoration(bufnr, mark)
+    sync_normal_bg()
+    draw_mark(bufnr, mark)
 end
 
 --- Render multiple marks, refreshing Normal only once.
 --- @param bufnr integer
---- @param marks witch-colors.RowDecoration[]
+--- @param marks witch-colors.RowColorMark[]
 function M.render_many(bufnr, marks)
-    update_normal_bg()
+    sync_normal_bg()
 
     for i = 1, #marks do
-        render_decoration(bufnr, marks[i])
+        draw_mark(bufnr, marks[i])
     end
 end
 

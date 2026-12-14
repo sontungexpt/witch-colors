@@ -1,0 +1,13 @@
+$primary: #ff6600;
+$alpha: #ff660099;
+
+.button {
+  color: $primary;
+  background: mix(#fff, #000, 50%);
+  border: 1px solid rgba(255, 102, 0, 0.4);
+
+  &:hover {
+    color: hsl(24 100% 50%);
+    background: var(--brand);
+  }
+}

@@ -1,0 +1,34 @@
+@import "./import.css";
+
+:root {
+  --brand: #3b82f6;
+  --brand-alpha: #3b82f680;
+  --name: rebeccapurple;
+  --hsl-bare: 210 50% 40%;
+  --hsl-bare-alpha: 210 50% 40% / 50%;
+}
+
+.card {
+  color: #fff; /* short hex (enable hex.config.short) */
+  background: #112233;
+  border-color: #112233aa;
+  outline-color: 0xFF8800;
+
+  /* rgb/rgba */
+  box-shadow: 0 0 0 2px rgb(255 0 0);
+  text-decoration-color: rgba(0, 128, 255, 0.5);
+
+  /* hsl/hsla */
+  accent-color: hsl(120 100% 50%);
+  caret-color: hsla(240, 100%, 50%, 0.25);
+
+  /* var usage */
+  fill: var(--brand);
+  stroke: var(--imported);
+}
+
+.named {
+  color: red;
+  background: dodgerblue;
+  border-color: RebeccaPurple;
+}

@@ -1,0 +1,6 @@
+Normal text
+\x1b[31mRed\x1b[0m
+\x1b[32mGreen\x1b[0m
+\x1b[38;2;255;128;0mTruecolor orange\x1b[0m
+\x1b[48;5;33mXterm 256 background\x1b[0m
+\x1b[38:2::255:128:0mISO colon truecolor\x1b[0m

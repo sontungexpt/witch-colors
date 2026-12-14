@@ -1,0 +1,5 @@
+[theme]
+primary = "#7c3aed"
+secondary = "#14b8a6"
+warn = "#f59e0b"
+overlay = "#00000088"

@@ -1,758 +1,288 @@
---- CSS custom property usage source.
+--- CSS var() usage parser.
 ---
---- Resolves `var(--name)` by searching custom property declarations
---- in loaded buffers.
+--- Supports:
+---   color: var(--brand);
+---   background: var(--primary);
 ---
---- Supported:
----   - var(--name)
----   - #RGB, #RGBA, #RRGGBB, #RRGGBBAA
----   - CSS named colors
----   - rgb(), rgba(), hsl(), hsla()
----   - Legacy comma-separated syntax
----   - Modern space-separated syntax with optional alpha
----   - Multiline declarations
----
---- Not supported:
----   - Fallback values
----   - Nested var()
----   - calc() and relative colors
----   - CSS cascade and selector specificity
+--- Resolves --custom-property values from loaded buffers and imported CSS files
+--- (@import "file.css" / url(...), local paths).
 
-local vim = vim
-
+local api = vim.api
+local uv = vim.uv or vim.loop
 local str_match = string.match
 local str_sub = string.sub
 local str_lower = string.lower
 local str_byte = string.byte
 local str_find = string.find
 local str_gsub = string.gsub
+local str_gmatch = string.gmatch
 local concat = table.concat
 
-local tonumber = tonumber
-local min, max = math.min, math.max
-local floor = math.floor
-local HUGE = math.huge
-
-local converters = require("witch-colors.util.converters")
-local rgb_to_marked = converters.rgb_to_marked
-local rgba_to_marked = converters.rgba_to_marked
-local hsl_to_marked = converters.hsl_to_marked
-
+local util = require("witch-colors.parsers.shared")
 local PALETTE = require("witch-colors.palette.css")
+local hex = require("witch-colors.parsers.hex")
+local rgb = require("witch-colors.parsers.rgb")
+local hsl = require("witch-colors.parsers.hsl")
+local BYTE = util.BYTE
 
--- ============================================================================
--- Constants
--- ============================================================================
+---@type witch-colors.Parser
+local M = {}
 
 local VAR_USAGE_PATTERN = "var%(%s*%-%-[%w_-]+%s*%)"
 
-local util = require("witch-colors.parsers.shared.util")
-
-local PLUS = 43
-local MINUS = 45
-local DOT = 46
-local ZERO = 48
-local NINE = 57
-local PERCENT = 37
-local COMMA = 44
-local SLASH = 47
-local OPEN = 40
-local CLOSE = 41
-local SEMICOLON = 59
-local COLON = 58
-local RBRACE = 125
-local LBRACE = 123
-
-local QUOTE_SINGLE = 39
-local QUOTE_DOUBLE = 34
-local BACKSLASH = 92
-
--- ============================================================================
--- Helpers
--- ============================================================================
-
----@param byte integer|nil
+---Check whether a byte is a valid CSS custom-property identifier char.
+---@param b integer|nil
 ---@return boolean
-local function is_digit(byte)
-    return byte ~= nil and byte >= ZERO and byte <= NINE
+local function is_ident(b)
+	return (b ~= nil and b >= BYTE.DIGIT_0 and b <= BYTE.DIGIT_9)
+		or (b ~= nil and b >= 65 and b <= 90)
+		or (b ~= nil and b >= 97 and b <= 122)
+		or b == BYTE.HYPHEN
+		or b == BYTE.UNDERSCORE
 end
 
----@param byte integer|nil
----@return boolean
-local function is_ident(byte)
-    return is_digit(byte)
-        or (byte ~= nil and byte >= 65 and byte <= 90)
-        or (byte ~= nil and byte >= 97 and byte <= 122)
-        or byte == MINUS
-        or byte == 95
-end
-
----@param value string
----@return string
-local function trim(value)
-    return str_match(value, "^%s*(.-)%s*$") or ""
-end
-
----@param value string
----@return string
-local function remove_comments(value)
-    return str_gsub(value, "/%*.-%*/", " ")
-end
-
--- ============================================================================
--- Number parsing
--- ============================================================================
-
----@param value string
----@param pos integer
----@return number|nil
----@return integer
-local function read_number(value, pos)
-    local len = #value
-    local start = pos
-    local byte = str_byte(value, pos)
-
-    if byte == PLUS or byte == MINUS then
-        pos = pos + 1
-    end
-
-    local digits = 0
-
-    while pos <= len and is_digit(str_byte(value, pos)) do
-        digits = digits + 1
-        pos = pos + 1
-    end
-
-    if str_byte(value, pos) == DOT then
-        pos = pos + 1
-
-        while pos <= len and is_digit(str_byte(value, pos)) do
-            digits = digits + 1
-            pos = pos + 1
-        end
-    end
-
-    if digits == 0 then
-        return nil, start
-    end
-
-    local number = tonumber(str_sub(value, start, pos - 1))
-
-    if number == nil
-        or number ~= number
-        or number == HUGE
-        or number == -HUGE
-    then
-        return nil, start
-    end
-
-    return number, pos
-end
-
----@param value string
----@return number|nil
----@return boolean
-local function parse_channel(value)
-    local number, pos = read_number(value, 1)
-
-    if number == nil then
-        return nil, false
-    end
-
-    local percentage = str_byte(value, pos) == PERCENT
-
-    if percentage then
-        pos = pos + 1
-    end
-
-    if pos <= #value then
-        return nil, false
-    end
-
-    return number, percentage
-end
-
----@param value string
----@return number|nil
-local function parse_alpha(value)
-    local number, percentage = parse_channel(value)
-
-    if number == nil then
-        return nil
-    end
-
-    if percentage then
-        number = number / 100
-    end
-
-    return min(1, max(0, number))
-end
-
--- ============================================================================
--- Hex colors
--- ============================================================================
-
----@param value string
----@return integer|nil
-local function parse_hex(value)
-    local len = #value
-
-    if str_byte(value, 1) ~= 35 then
-        return nil
-    end
-
-    local r, g, b, a = 0, 0, 0, 255
-
-    if len == 4 or len == 5 then
-        local rn = tonumber(str_sub(value, 2, 2), 16)
-        local gn = tonumber(str_sub(value, 3, 3), 16)
-        local bn = tonumber(str_sub(value, 4, 4), 16)
-
-        if rn == nil or gn == nil or bn == nil then
-            return nil
-        end
-
-        r = rn * 17
-        g = gn * 17
-        b = bn * 17
-
-        if len == 5 then
-            local an = tonumber(str_sub(value, 5, 5), 16)
-
-            if an == nil then
-                return nil
-            end
-
-            a = an * 17
-        end
-    elseif len == 7 or len == 9 then
-        r = tonumber(str_sub(value, 2, 3), 16)
-        g = tonumber(str_sub(value, 4, 5), 16)
-        b = tonumber(str_sub(value, 6, 7), 16)
-
-        if r == nil or g == nil or b == nil then
-            return nil
-        end
-
-        if len == 9 then
-            a = tonumber(str_sub(value, 8, 9), 16)
-
-            if a == nil then
-                return nil
-            end
-        end
-    else
-        return nil
-    end
-
-    if a == 255 then
-        return rgb_to_marked(r, g, b)
-    end
-
-    return rgba_to_marked(r, g, b, a)
-end
-
--- ============================================================================
--- Hue parsing
--- ============================================================================
-
----@param token string
----@return number|nil
-local function parse_hue(token)
-    token = str_lower(trim(token))
-
-    if token == "none" then
-        return 0
-    end
-
-    local value, unit = str_match(
-        token,
-        "^([+-]?%d*%.?%d+)([%a]*)$"
-    )
-
-    if not value then
-        return nil
-    end
-
-    value = tonumber(value)
-
-    if value == nil
-        or value ~= value
-        or value == HUGE
-        or value == -HUGE
-    then
-        return nil
-    end
-
-    if unit == "" or unit == "deg" then
-        return value
-    elseif unit == "grad" then
-        return value * 0.9
-    elseif unit == "rad" then
-        return value * (180 / math.pi)
-    elseif unit == "turn" then
-        return value * 360
-    end
-
-    return nil
-end
-
--- ============================================================================
--- Function arguments
--- ============================================================================
-
----@param body string
----@return table
----@return boolean
-local function split_arguments(body)
-    local parts = {}
-    local count = 0
-    local comma_mode = str_find(body, ",", 1, true) ~= nil
-
-    local start = 1
-    local pos = 1
-    local len = #body
-
-    while pos <= len do
-        local byte = str_byte(body, pos)
-
-        if byte == COMMA or byte == SLASH or util.is_space(byte) then
-            local token = trim(str_sub(body, start, pos - 1))
-
-            if token ~= "" then
-                count = count + 1
-                parts[count] = token
-            end
-
-            if byte == SLASH then
-                count = count + 1
-                parts[count] = "/"
-            end
-
-            pos = pos + 1
-
-            if byte ~= COMMA and byte ~= SLASH then
-                pos = util.skip_space(body, pos)
-            end
-
-            start = pos
-        else
-            pos = pos + 1
-        end
-    end
-
-    local token = trim(str_sub(body, start))
-
-    if token ~= "" then
-        count = count + 1
-        parts[count] = token
-    end
-
-    return parts, comma_mode
-end
-
--- ============================================================================
--- RGB
--- ============================================================================
-
----@param value string
----@return number|nil
-local function parse_rgb_component(value)
-    local number, percentage = parse_channel(value)
-
-    if number == nil then
-        return nil
-    end
-
-    if percentage then
-        return number / 100 * 255
-    end
-
-    return number
-end
-
----@param r number
----@param g number
----@param b number
----@param alpha number|nil
----@return integer
-local function rgb_to_color(r, g, b, alpha)
-    r = floor(min(255, max(0, r)) + 0.5)
-    g = floor(min(255, max(0, g)) + 0.5)
-    b = floor(min(255, max(0, b)) + 0.5)
-
-    if alpha == nil then
-        return rgb_to_marked(r, g, b)
-    end
-
-    local a = floor(min(1, max(0, alpha)) * 255 + 0.5)
-
-    return rgba_to_marked(r, g, b, a)
-end
-
----@param parts table
----@param comma_mode boolean
----@return number|nil
----@return number|nil
----@return number|nil
----@return number|nil
-local function parse_rgb_channels(parts, comma_mode)
-    if comma_mode then
-        if #parts ~= 3 and #parts ~= 4 then
-            return nil, nil, nil, nil
-        end
-    else
-        if #parts ~= 3 and #parts ~= 5 then
-            return nil, nil, nil, nil
-        end
-
-        if #parts == 5 and parts[4] ~= "/" then
-            return nil, nil, nil, nil
-        end
-    end
-
-    local r = parse_rgb_component(parts[1])
-    local g = parse_rgb_component(parts[2])
-    local b = parse_rgb_component(parts[3])
-
-    if r == nil or g == nil or b == nil then
-        return nil, nil, nil, nil
-    end
-
-    local alpha
-
-    if comma_mode and #parts == 4 then
-        alpha = parse_alpha(parts[4])
-    elseif not comma_mode and #parts == 5 then
-        alpha = parse_alpha(parts[5])
-    end
-
-    if (comma_mode and #parts == 4)
-        or (not comma_mode and #parts == 5)
-    then
-        if alpha == nil then
-            return nil, nil, nil, nil
-        end
-    end
-
-    return r, g, b, alpha
-end
-
--- ============================================================================
--- HSL
--- ============================================================================
-
----@param parts table
----@param comma_mode boolean
----@return number|nil
----@return number|nil
----@return number|nil
----@return number|nil
-local function parse_hsl_channels(parts, comma_mode)
-    if comma_mode then
-        if #parts ~= 3 and #parts ~= 4 then
-            return nil, nil, nil, nil
-        end
-    else
-        if #parts ~= 3 and #parts ~= 5 then
-            return nil, nil, nil, nil
-        end
-
-        if #parts == 5 and parts[4] ~= "/" then
-            return nil, nil, nil, nil
-        end
-    end
-
-    local h = parse_hue(parts[1])
-    local s, sp = parse_channel(parts[2])
-    local l, lp = parse_channel(parts[3])
-
-    if h == nil or s == nil or l == nil then
-        return nil, nil, nil, nil
-    end
-
-    if not sp or not lp then
-        return nil, nil, nil, nil
-    end
-
-    local alpha
-
-    if comma_mode and #parts == 4 then
-        alpha = parse_alpha(parts[4])
-    elseif not comma_mode and #parts == 5 then
-        alpha = parse_alpha(parts[5])
-    end
-
-    if (comma_mode and #parts == 4)
-        or (not comma_mode and #parts == 5)
-    then
-        if alpha == nil then
-            return nil, nil, nil, nil
-        end
-    end
-
-    return h % 360, s, l, alpha
-end
-
--- ============================================================================
--- Color resolution
--- ============================================================================
-
----@param value string
----@return integer|nil
-local function resolve_color_value(value)
-    value = trim(value)
-
-    if value == "" then
-        return nil
-    end
-
-    local lower = str_lower(value)
-
-    -- Hex.
-    if str_byte(lower, 1) == 35 then
-        return parse_hex(lower)
-    end
-
-    -- Named colors.
-    local named = PALETTE[lower]
-
-    if named ~= nil then
-        return named
-    end
-
-    -- Functional colors.
-    local name, body = str_match(lower, "^([%a]+)%((.*)%)$")
-
-    if not name or not body or str_find(body, "[()]") then
-        return nil
-    end
-
-    local parts, comma_mode = split_arguments(body)
-
-    if name == "rgb" or name == "rgba" then
-        local r, g, b, alpha = parse_rgb_channels(parts, comma_mode)
-
-        if r == nil then
-            return nil
-        end
-
-        return rgb_to_color(r, g, b, alpha)
-    end
-
-    if name == "hsl" or name == "hsla" then
-        local h, s, l, alpha = parse_hsl_channels(parts, comma_mode)
-
-        if h == nil then
-            return nil
-        end
-
-        return hsl_to_marked(h, s, l, alpha)
-    end
-
-    return nil
-end
-
--- ============================================================================
--- Custom property lookup
--- ============================================================================
-
----@param value string
----@return string|nil
-local function extract_var_name(value)
-    if type(value) ~= "string" then
-        return nil
-    end
-
-    return str_match(value, "var%(%s*(%-%-[%w_-]+)%s*%)")
-end
-
----Read a declaration value until its top-level terminator.
----Handles multiline values, parentheses, and quoted strings.
+---Read a declaration value until a top-level terminator (`;`, `}`, or EOF).
 ---@param text string
 ---@param pos integer
----@return string
----@return integer
----@return integer|nil
+---@return string value
+---@return integer next_pos
+---@return integer|nil terminator
 local function read_declaration_value(text, pos)
-    local start = pos
-    local depth = 0
-    local quote = nil
-    local escaped = false
-    local len = #text
-
-    while pos <= len do
-        local byte = str_byte(text, pos)
-
-        if quote then
-            if escaped then
-                escaped = false
-            elseif byte == BACKSLASH then
-                escaped = true
-            elseif byte == quote then
-                quote = nil
-            end
-        elseif byte == QUOTE_SINGLE or byte == QUOTE_DOUBLE then
-            quote = byte
-        elseif byte == OPEN then
-            depth = depth + 1
-        elseif byte == CLOSE then
-            if depth == 0 then
-                break
-            end
-
-            depth = depth - 1
-        elseif depth == 0 and (byte == SEMICOLON or byte == RBRACE) then
-            break
-        end
-
-        pos = pos + 1
-    end
-
-    return trim(str_sub(text, start, pos - 1)), pos, str_byte(text, pos)
+	local start = pos
+	local depth = 0
+	local quote = nil
+	local escaped = false
+	local len = #text
+	while pos <= len do
+		local b = str_byte(text, pos)
+		if quote then
+			if escaped then escaped = false
+			elseif b == BYTE.BACKSLASH then escaped = true
+			elseif b == quote then quote = nil end
+		elseif b == BYTE.SINGLE_QUOTE or b == BYTE.DOUBLE_QUOTE then
+			quote = b
+		elseif b == BYTE.OPEN_ROUND then
+			depth = depth + 1
+		elseif b == BYTE.CLOSE_ROUND then
+			if depth == 0 then break end
+			depth = depth - 1
+		elseif depth == 0 and (b == BYTE.SEMICOLON or b == BYTE.CLOSE_BRACE) then
+			break
+		end
+		pos = pos + 1
+	end
+	return vim.trim(str_sub(text, start, pos - 1)), pos, str_byte(text, pos)
 end
 
----Find the next custom property declaration.
+---Resolve a raw CSS color value string to a color.
+---@param value string
+---@return witch-colors.Color|nil
+local function resolve_color_value(value)
+	value = vim.trim(value)
+	if value == "" then return nil end
+
+	local lower = str_lower(value)
+	local b = str_byte(lower, 1)
+
+	if b == BYTE.HASH or (b == BYTE.DIGIT_0 and (str_byte(lower, 2) == 120)) then
+		return hex.parse_color(lower)
+	end
+
+	local named = PALETTE[lower]
+	if named ~= nil then return named end
+
+	local name = str_match(lower, "^([%a]+)%(")
+	if name == "rgb" or name == "rgba" then
+		return rgb.parse_color(lower)
+	end
+	if name == "hsl" or name == "hsla" then
+		return hsl.parse_color(lower)
+	end
+
+	return nil
+end
+
+---Resolve an @import path relative to a base directory.
+---@param raw string
+---@param base_dir string|nil
+---@return string|nil
+local function resolve_import_path(raw, base_dir)
+	if not raw or raw == "" then return nil end
+	-- ignore remote/data imports
+	if raw:match("^https?://") or raw:match("^data:") then return nil end
+	if raw:sub(1, 1) == "/" then return raw end
+	if not base_dir or base_dir == "" then return nil end
+	return vim.fs.normalize(base_dir .. "/" .. raw)
+end
+
+---Collect @import file paths from CSS text.
 ---@param text string
----@param var_name string
----@param search_pos integer
----@return integer|nil
-local function find_declaration(text, var_name, search_pos)
-    local len = #text
-    local name_len = #var_name
-    local depth = 0
-    local quote = nil
-    local escaped = false
-    local segment_start = 1
-
-    for pos = 1, len do
-        local byte = str_byte(text, pos)
-
-        if quote then
-            if escaped then
-                escaped = false
-            elseif byte == BACKSLASH then
-                escaped = true
-            elseif byte == quote then
-                quote = nil
-            end
-        elseif byte == QUOTE_SINGLE or byte == QUOTE_DOUBLE then
-            quote = byte
-        elseif byte == LBRACE then
-            depth = depth + 1
-            segment_start = pos + 1
-        elseif byte == RBRACE then
-            depth = max(0, depth - 1)
-            segment_start = pos + 1
-        elseif byte == SEMICOLON and depth > 0 then
-            segment_start = pos + 1
-        elseif depth > 0
-            and pos >= search_pos
-            and byte == MINUS
-            and str_sub(text, pos, pos + name_len - 1) == var_name
-        then
-            local valid_start = true
-
-            for i = segment_start, pos - 1 do
-                if not util.is_space(str_byte(text, i)) then
-                    valid_start = false
-                    break
-                end
-            end
-
-            if valid_start then
-                local end_pos = pos + name_len
-
-                if not is_ident(str_byte(text, end_pos)) then
-                    local colon_pos = util.skip_space(text, end_pos)
-
-                    if str_byte(text, colon_pos) == COLON then
-                        return colon_pos + 1
-                    end
-                end
-            end
-        end
-    end
-
-    return nil
+---@return string[]
+local function collect_imports(text)
+	local imports = {}
+	local n = 0
+	-- @import "file.css";  @import url("file.css");
+	for path in str_gmatch(text, "@import%s+url%(%s*[\"']([^\"']+)[\"']%s*%)") do
+		n = n + 1; imports[n] = path
+	end
+	for path in str_gmatch(text, "@import%s+[\"']([^\"']+)[\"']") do
+		n = n + 1; imports[n] = path
+	end
+	for path in str_gmatch(text, "@import%s+url%(%s*([^%s\"'()]+)%s*%)") do
+		n = n + 1; imports[n] = path
+	end
+	return imports
 end
 
----Resolve a custom property from loaded buffers.
+---@type table<string, { mtime: number, vars: table<string, witch-colors.Color|nil> }>
+local file_cache = {}
+
+---Read file text (small helper).
+---@param path string
+---@return string|nil
+local function read_file(path)
+	local fd = uv.fs_open(path, "r", 438)
+	if not fd then return nil end
+	local stat = uv.fs_fstat(fd)
+	if not stat or stat.size == nil then
+		uv.fs_close(fd)
+		return nil
+	end
+	local data = ""
+	if stat.size > 0 then
+		data = uv.fs_read(fd, stat.size, 0) or ""
+	end
+	uv.fs_close(fd)
+	return (type(data) == "string") and data or nil
+end
+
+---Get mtime seconds for a path.
+---@param path string
+---@return number
+local function mtime_sec(path)
+	local stat = uv.fs_stat(path)
+	return (stat and stat.mtime and stat.mtime.sec) or 0
+end
+
+local collect_vars_from_text -- forward decl
+
+---Load and scan a CSS file for vars/imports (cached by mtime).
+---@param path string
+---@param vars table<string, witch-colors.Color|nil>
+---@param seen table<string, boolean>
+local function collect_vars_from_file(path, vars, seen)
+	path = vim.fs.normalize(path)
+	if seen[path] then return end
+	seen[path] = true
+
+	local mtime = mtime_sec(path)
+	local cached = file_cache[path]
+	if cached and cached.mtime == mtime then
+		for k, v in pairs(cached.vars) do
+			if vars[k] == nil then vars[k] = v end
+		end
+		return
+	end
+
+	local text = read_file(path)
+	if not text then return end
+
+	local local_vars = {}
+	collect_vars_from_text(text, local_vars, seen, vim.fs.dirname(path))
+	file_cache[path] = { mtime = mtime, vars = local_vars }
+
+	for k, v in pairs(local_vars) do
+		if vars[k] == nil then vars[k] = v end
+	end
+end
+
+---Scan CSS text for custom property declarations and @imports.
+---@param text string
+---@param vars table<string, witch-colors.Color|nil>
+---@param seen table<string, boolean>
+---@param base_dir string|nil
+collect_vars_from_text = function(text, vars, seen, base_dir)
+	text = str_gsub(text, "/%*.-%*/", " ")
+	local search_pos = 1
+	local len = #text
+
+	while search_pos <= len do
+		local pos = str_find(text, "%-%-", search_pos)
+		if not pos then break end
+
+		local name_end = pos + 2
+		while name_end <= len and is_ident(str_byte(text, name_end)) do
+			name_end = name_end + 1
+		end
+
+		local name = str_sub(text, pos, name_end - 1)
+		local colon_pos = util.skip_space(text, name_end)
+		if str_byte(text, colon_pos) == BYTE.COLON then
+			local decl_value, terminator_pos, terminator = read_declaration_value(text, colon_pos + 1)
+			local color = resolve_color_value(decl_value)
+			if color ~= nil and vars[name] == nil then vars[name] = color end
+			search_pos = (terminator == BYTE.CLOSE_BRACE) and terminator_pos or (terminator_pos + 1)
+		else
+			search_pos = name_end
+		end
+	end
+
+	-- Follow @import files (simple local imports).
+	for _, raw in ipairs(collect_imports(text)) do
+		local path = resolve_import_path(raw, base_dir)
+		if path then
+			collect_vars_from_file(path, vars, seen)
+		end
+	end
+end
+
+local scan_buffer = util.create_buffer_scan()
+
+---Scan a buffer and build a map of custom property names to resolved colors.
+---@param bufnr integer
+---@return table<string, witch-colors.Color|nil>
+local function build_var_map(bufnr)
+	local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
+	local text = concat(lines, "\n")
+	local vars = {}
+	local seen = {}
+
+	local name = api.nvim_buf_get_name(bufnr)
+	local base_dir = (name ~= "" and vim.fs.dirname(name)) or nil
+	collect_vars_from_text(text, vars, seen, base_dir)
+	return vars
+end
+
+---Resolve a custom property name from loaded buffers.
 ---@param var_name string
----@return integer|nil
+---@return witch-colors.Color|nil
 local function resolve_var_declaration(var_name)
-    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-        if vim.api.nvim_buf_is_valid(bufnr)
-            and vim.api.nvim_buf_is_loaded(bufnr)
-        then
-            local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-            local text = remove_comments(concat(lines, "\n"))
-
-            local search_pos = 1
-
-            while search_pos <= #text do
-                local value_start = find_declaration(
-                    text,
-                    var_name,
-                    search_pos
-                )
-
-                if not value_start then
-                    break
-                end
-
-                local value, terminator_pos, terminator =
-                    read_declaration_value(text, value_start)
-
-                local color = resolve_color_value(value)
-
-                if color ~= nil then
-                    return color
-                end
-
-                if terminator == RBRACE then
-                    search_pos = terminator_pos
-                else
-                    search_pos = terminator_pos + 1
-                end
-            end
-        end
-    end
-
-    return nil
+	for _, bufnr in ipairs(api.nvim_list_bufs()) do
+		if api.nvim_buf_is_loaded(bufnr) then
+			local vars = scan_buffer(bufnr, build_var_map)
+			local color = vars[var_name]
+			if color ~= nil then return color end
+		end
+	end
+	return nil
 end
 
--- ============================================================================
--- Source
--- ============================================================================
+M.pattern = { VAR_USAGE_PATTERN }
 
----@type witch-colors.Parser
-return {
-    pattern = {
-        VAR_USAGE_PATTERN,
-    },
+---Resolve a `var(--name)` usage match.
+function M.resolve(_, match)
+	local captures = match.captures
+	local var_name = captures and captures[1] or str_match(match.value or "", "var%(%s*(%-%-[%w_-]+)%s*%)")
+	if type(var_name) ~= "string" or var_name == "" then return nil end
 
-    resolve = function(_parser, match, _bufnr, _row)
-        if type(match) ~= "table" or type(match.value) ~= "string" then
-            return nil
-        end
+	local color = resolve_var_declaration(var_name)
+	if color == nil then return nil end
 
-        local var_name = extract_var_name(match.value)
+	return {
+		color = color,
+		col_start = match.col_start,
+		col_end = match.col_end,
+	}
+end
 
-        if not var_name then
-            return nil
-        end
-
-        local color = resolve_var_declaration(var_name)
-
-        if color == nil then
-            return nil
-        end
-
-        return {
-            color = color,
-            col_start = match.col_start,
-            col_end = match.col_end,
-        }
-    end,
-}
+return M

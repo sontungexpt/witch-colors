@@ -1,165 +1,123 @@
+--- Type declarations for witch-colors. Runtime values are plain Lua tables.
+--- Columns are 0-based byte offsets; rows are 0-based buffer rows.
+
 --- Unsigned 24-bit RGB integer: `0xRRGGBB`.
---- @alias witch-colors.ColorRGB integer
---- Marker-prefixed 33-bit ARGB integer: `0x1_AARRGGBB`. compatible with legacy `ColorRGB`
---- @alias witch-colors.ColorARGBMarked integer|witch-colors.ColorRGB
+---@alias witch-colors.ColorRGB integer
+
+--- Marker-prefixed 33-bit ARGB integer: `0x1_AARRGGBB` (also compatible with RGB).
+---@alias witch-colors.ColorARGBMarked integer|witch-colors.ColorRGB
+
 --- Hex color string, 24-bit RGB integer, or marker-prefixed ARGB integer.
---- @alias witch-colors.Color string|witch-colors.ColorRGB|witch-colors.ColorARGBMarked
---- RGBA channel tuple `{ r, g, b, a }`, each channel an integer in `[0, 255]`.
---- Alpha is `255` when the source has no alpha.
---- @alias witch-colors.RGBA [integer, integer, integer, integer]
+---@alias witch-colors.Color string|witch-colors.ColorRGB|witch-colors.ColorARGBMarked
 
---- @alias witch-colors.MarkStyle
---- | 'bg'
---- | 'fg'
---- | 'ornament'    # Append a symbol near the color position
+--- RGBA channel tuple `{ r, g, b, a }`, each in `[0, 255]` (`a` is 255 when absent).
+---@alias witch-colors.RGBA [integer, integer, integer, integer]
 
---- @class witch-colors.Decoration
---- @field fg?              witch-colors.Color|"NONE" Foreground color
---- @field bg?              witch-colors.Color|"NONE" Background color
---- @field sp?              witch-colors.Color|"NONE" Special/underline color
---- @field blend?           integer Background blend (0–100)
---- @field bold?            boolean
---- @field italic?          boolean
---- @field underline?       boolean
---- @field undercurl?       boolean
---- @field underdouble?     boolean
---- @field underdotted?     boolean
---- @field underdashed?     boolean
---- @field strikethrough?   boolean
---- @field overline?        boolean
---- @field reverse?         boolean
---- @field standout?        boolean
---- @field nocombine?       boolean
---- @field dim?             boolean
---- @field blink?           boolean
---- @field altfont?         boolean
---- @field col_start        integer 0-based inclusive byte column
---- @field col_end          integer 0-based exclusive byte column
---- @field ornament?        string symbol shape, e.g. `"■"`
---- @field ornament_side?   "left"|"right"
+---@alias witch-colors.MarkStyle "bg"|"fg"|"swatch"
+
+---@class witch-colors.ColorMark
+---@field fg?            witch-colors.Color|"NONE" Foreground color
+---@field bg?            witch-colors.Color|"NONE" Background color
+---@field sp?            witch-colors.Color|"NONE" Special/underline color
+---@field blend?         integer Background blend (0-100)
+---@field bold?          boolean
+---@field italic?        boolean
+---@field underline?     boolean
+---@field undercurl?     boolean
+---@field underdouble?   boolean
+---@field underdotted?   boolean
+---@field underdashed?   boolean
+---@field strikethrough? boolean
+---@field overline?      boolean
+---@field reverse?       boolean
+---@field standout?      boolean
+---@field nocombine?     boolean
+---@field dim?           boolean
+---@field blink?         boolean
+---@field altfont?       boolean
+---@field col_start      integer 0-based inclusive byte column
+---@field col_end        integer 0-based exclusive byte column
+---@field swatch?        string Swatch symbol to render, e.g. `"■"`
+---@field swatch_side?   "left"|"right" Position relative to the color range
+
+---@class witch-colors.RowColorMark : witch-colors.ColorMark
+---@field row integer 0-based buffer row
+
+--- Semantic parser output: `color` is mapped to `fg`/`bg` by configured style.
+---@class witch-colors.SemanticColorMark : witch-colors.ColorMark
+---@field color? witch-colors.Color
+
+---@alias witch-colors.PatternMatch.Capture string|integer|nil
+---@alias witch-colors.PatternMatch.Captures { n: integer, [integer]: witch-colors.PatternMatch.Capture }
+
+---@class witch-colors.PatternMatch
+---@field col_start integer 0-based inclusive start column
+---@field col_end   integer 0-based exclusive end column
+---@field value     string matched text
+---@field pattern   string Lua pattern that produced the match
+---@field captures? witch-colors.PatternMatch.Captures captures in pattern order
+
+---@alias witch-colors.Parser.Pattern string|string[]
+---@alias witch-colors.Parser.Enabled boolean|string|string[]|fun(bufnr: integer, bufname: string): boolean|nil
+---@alias witch-colors.Parser.Priority integer|fun(bufnr: integer): integer|nil
+
+--- Parser implementation callbacks (can be lazy-loaded via `path`).
+---@class witch-colors.Parser
+---@field parse?       fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil
+---@field pattern?     witch-colors.Parser.Pattern|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.Parser.Pattern|nil
+---@field resolve?     fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil
+---@field parse_color? fun(value: string): witch-colors.Color|nil Optional value parser (custom API, used by other parsers like var-usage)
+---@field [string]      any Custom parser API
+
+--- Parser config entry (keyed in `config.parsers`).
+---@generic C : table
+---@class witch-colors.ParserSpec<C> : witch-colors.Parser
+---@field enabled?  witch-colors.Parser.Enabled run only when true, when buffer name matches a Lua pattern/list, or when the function returns true
+---@field priority? witch-colors.Parser.Priority lower runs first; non-numbers fall back to 999
+---@field config?   C parser-owned options (validate before use)
+---@field path?     string module whose implementation callbacks are loaded lazily
+
+---@alias witch-colors.Provider.Enabled boolean|fun(bufnr: integer): boolean|nil
+---@alias witch-colors.Provider.Priority integer|fun(bufnr: integer): integer|nil
 
 
---- @class witch-colors.RowDecoration : witch-colors.Decoration
---- @field row integer 0-based buffer row.
+--- Provider config entry.
+---@generic C : table
+---@class witch-colors.ProviderSpec<C> : witch-colors.Provider
+---@field enabled?  witch-colors.Provider.Enabled
+---@field priority? witch-colors.Provider.Priority
+---@field config?   C provider-owned options (validate before use)
+---@field path?     string
 
---- @class witch-colors.SemanticColorDecoration : witch-colors.Decoration
---- Represents the mark's foreground or background color, depending on
---- the config style (`"fg"` or `"bg"`). When specified, the mark ignores
---- both the `fg` and `bg` fields.
---- @field color?           witch-colors.Color
+--- Provider implementation callbacks (can be lazy-loaded via `path`).
+---
+--- Lifecycle calls `provide()` for visible ranges only. Providers should keep
+--- their own cache and call `require("witch-colors").invalidate(bufnr, first_row, last_row)`
+--- after updating cached data.
+---@class witch-colors.Provider
+---@field attach?  fun(provider: witch-colors.ProviderSpec) Called when the provider resolves as enabled. Not called again while it remains attached.
+---@field detach?  fun(provider: witch-colors.ProviderSpec) Called when a previously attached provider resolves as disabled.
+---@field provide? fun(provider: witch-colors.ProviderSpec, bufnr: integer, first_row: integer, last_row: integer): witch-colors.RowColorMark[]|nil Return cached marks for the requested range.
 
----@alias witch-colors.ParserName
----| "hex"              `#RRGGBB` / `#RRGGBBAA` / `0xRRGGBB`
----| "short_hex"        `#RGB` / `#RGBA`
----| "rgb"              `rgb()` / `rgba()`
----| "hsl"              `hsl()` / `hsla()`
----| "hsl_bare"         Bare HSL values, e.g. `: 0 0% 100%`
----| "css_named"        CSS named colors, e.g. `red`, `rebeccapurple`
----| "ansi"             ANSI SGR colors (standard 16-color palette)
----| "xterm256"         xterm 256-color SGR, e.g. `38;5;Nm`
----| "truecolor"        24-bit truecolor SGR, e.g. `38;2;R;G;Bm`
----| "tailwind"         Tailwind CSS color utilities, e.g. `bg-white`
----| "var_usage"        CSS custom property references, e.g. `var(--name)`
+---@class witch-colors.Config.Excluded
+---@field filetypes? string[] filetypes to skip
+---@field buftypes?  string[] buftypes to skip
+---@field buffer?    fun(bufnr: integer): boolean|nil return true to exclude this buffer
 
---- @class witch-colors.PatternMatch
---- @field col_start integer 0-based inclusive start column
---- @field col_end   integer 0-based exclusive end column
---- @field value     string matched text
---- @field pattern   string Lua pattern that produced the match
+---@class witch-colors.Config.Swatch
+---@field text string Symbol to render
+---@field side "left"|"right" Position relative to the color range
 
---- @class witch-colors.Parser
----
---- Must be defined in the source configuration, not in the lazily loaded module.
---- Controls whether the source is active for a buffer.
---- @field enabled? boolean|fun(bufnr: integer): boolean|nil
----
---- Must be declared outside the lazy-loaded module.
---- Determines processing order; lower values run first.
---- @field priority? integer
----
----
---- Recommended configuration for the parser.
----
---- Unlike plugin configuration, this field is not automatically merged with
---- the defaults. Users may replace or modify it through `Config.merge`, so
---- its value or structure is not guaranteed to remain unchanged. It may be
---- nil, have an unexpected type, or contain missing or invalid fields.
----
---- Always validate the configuration and every field before accessing them.
---- Fall back to the corresponding default whenever a value is missing or
---- invalid. Never assume the declared structure is preserved at runtime.
---- @field config? table
----
---- The path to the module that contains the lazy fields.
---- For example, `path = "witch-colors.parsers.my_parser"` will load `require("witch-colors.parsers.my_parser")`.
---- Or you can use the path of the module in neovim config directory `path = "core.my_parser"` will load `require("core.my_parser")`.
---- @field path? string
----
---- Parses an entire line into highlight specifications.
---- Called once per line. Returns nil when no marks are produced.
---- `row` is a 0-based buffer row.
---- This can be placed inside a lazy-loaded file.
---- @field parse? fun(parser: witch-colors.Parser, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorDecoration[]|nil
----
---- Lua patterns used to find candidate color values in each line.
---- This can be placed inside a lazy-loaded file.
---- @field pattern? string|string[]|fun(parser: witch-colors.Parser, line: string, bufnr: integer, row: integer): string[]|string
----
---- Resolves a pattern match into a highlight specification.
---- Called once per match. Returns nil if the value cannot be resolved.
---- `row` is a 0-based buffer row.
---- This can be placed inside a lazy-loaded file.
---- @field resolve? fun(parser: witch-colors.Parser, match: witch-colors.PatternMatch, bufnr: integer, row: integer): witch-colors.SemanticColorDecoration|nil
+---@class witch-colors.Config
+---@field style     witch-colors.MarkStyle
+---@field swatch    witch-colors.Config.Swatch
+---@field excluded  witch-colors.Config.Excluded
+---@field parsers   table<string, witch-colors.ParserSpec|false>
+---@field providers table<string, witch-colors.ProviderSpec|false>
 
---- @class witch-colors.Provider
----
---- Must be defined in the source configuration, not in the lazily loaded module.
---- Controls whether the provider is active for a buffer.
---- @field enabled? boolean|fun(bufnr: integer): boolean|nil
----
---- Must be declared outside the lazy-loaded module.
---- Determines processing order; lower values run first.
---- @field priority? integer
----
---- Recommended configuration for the provider.
----
---- Unlike plugin configuration, this field is not automatically merged with
---- the defaults. Users may replace or modify it through `Config.merge`, so
---- its value or structure is not guaranteed to remain unchanged.
----
---- Always validate the configuration and every field before accessing them.
---- Fall back to the corresponding default whenever a value is missing or
---- invalid. Never assume the declared structure is preserved at runtime.
---- @field config? table
----
---- The path to the module that contains the lazy fields.
---- For example, `path = "witch-colors.providers.diagnostics"` will load
---- `require("witch-colors.providers.diagnostics")`.
---- @field path? string
----
---- Retrieves cached decorations for a buffer range.
---- This callback runs synchronously during rendering.
---- It must only read cached data and must not initiate asynchronous requests.
----
---- `first_row` is 0-based inclusive.
---- `last_row` is 0-based exclusive.
---- Every returned decoration must have a `row` within the requested range.
---- Returns nil when no decorations are available.
---- This can be placed inside a lazy-loaded file.
---- @field provide? fun(provider: witch-colors.Provider, bufnr: integer, first_row: integer, last_row: integer): witch-colors.RowDecoration[]|nil
-
---- Buffer exclusion rules. Any matching rule excludes the entire buffer.
---- @class witch-colors.Config.Excluded
---- @field filetypes string[]                           e.g. `{ "NvimTree" }`
---- @field buftypes  string[]                           e.g. `{ "terminal" }`
---- @field buffer    (fun(bufnr: integer): boolean)|nil custom exclusion predicate
-
---- @class witch-colors.Config.Ornament
---- @field text  string
---- @field side  "left" | "right"
-
---- @class witch-colors.Config
---- @field style    witch-colors.MarkStyle
---- @field ornament  witch-colors.Config.Ornament
---- @field excluded witch-colors.Config.Excluded
---- @field parsers  table<witch-colors.ParserName, witch-colors.Parser>
+---@class witch-colors.Options
+---@field style?     witch-colors.MarkStyle
+---@field swatch?    witch-colors.Config.Swatch|{ text?: string, side?: "left"|"right" }
+---@field excluded?  witch-colors.Config.Excluded|{ filetypes?: string[], buftypes?: string[], buffer?: fun(bufnr: integer): boolean|nil }
+---@field parsers?   table<string, witch-colors.ParserSpec|false>
+---@field providers? table<string, witch-colors.ProviderSpec|false>

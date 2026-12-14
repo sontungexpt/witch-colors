@@ -1,22 +1,12 @@
---- CSS RGB color source.
+--- RGB/RGBA parser.
 ---
---- Supported:
----   - rgb() and rgba() (case-insensitive)
----   - Legacy comma-separated syntax
----   - Modern space-separated syntax
----   - Percentage channels
----   - Mixed number and percentage channels in modern syntax
----   - Signed and decimal channel values
----   - Numeric and percentage alpha
----   - RGB channels clamped to [0, 255]
----   - Alpha clamped to [0, 1]
----   - Alpha preserved in ColorARGBMarked
+--- Supports:
+---   rgb(255, 0, 0)
+---   rgba(255, 0, 0, 0.5)
+---   rgb(255 0 0 / 50%)
+---   rgb(100% 0% 0%)
 ---
---- Not supported:
----   - calc(), var(), relative color syntax, and none channels
----   - Scientific notation
----   - Trailing decimal points
----   - CSS comments inside the function
+--- Notes: comma/space syntax, % alpha, clamped channels.
 
 local str_sub = string.sub
 local str_byte = string.byte
@@ -32,19 +22,8 @@ local rgba_to_marked = converters.rgba_to_marked
 -- Match the complete function name and its balanced parentheses.
 local RGB_PATTERN = "[rR][gG][bB][aA]?%b()"
 
-local util = require("witch-colors.parsers.shared.util")
-
-local COMMA = 44
-local DOT = 46
-local PLUS = 43
-local MINUS = 45
-local SLASH = 47
-local PERCENT = 37
-local OPEN = 40
-local CLOSE = 41
-
-local ZERO = 48
-local NINE = 57
+local util = require("witch-colors.parsers.shared")
+local BYTE = util.BYTE
 
 -- ============================================================================
 -- Private helpers
@@ -72,7 +51,7 @@ local function read_number(value, pos)
     local start = pos
     local byte = str_byte(value, pos)
 
-    if byte == PLUS or byte == MINUS then
+    if byte == BYTE.PLUS or byte == BYTE.HYPHEN then
         pos = pos + 1
     end
 
@@ -81,7 +60,7 @@ local function read_number(value, pos)
     while pos <= len do
         byte = str_byte(value, pos)
 
-        if byte < ZERO or byte > NINE then
+        if byte < BYTE.DIGIT_0 or byte > BYTE.DIGIT_9 then
             break
         end
 
@@ -89,7 +68,7 @@ local function read_number(value, pos)
         pos = pos + 1
     end
 
-    if str_byte(value, pos) == DOT then
+    if str_byte(value, pos) == BYTE.DOT then
         pos = pos + 1
 
         local fraction_start = pos
@@ -97,7 +76,7 @@ local function read_number(value, pos)
         while pos <= len do
             byte = str_byte(value, pos)
 
-            if byte < ZERO or byte > NINE then
+            if byte < BYTE.DIGIT_0 or byte > BYTE.DIGIT_9 then
                 break
             end
 
@@ -122,7 +101,7 @@ local function read_number(value, pos)
         return nil, false, start
     end
 
-    local percentage = str_byte(value, pos) == PERCENT
+    local percentage = str_byte(value, pos) == BYTE.PERCENT
 
     if percentage then
         pos = pos + 1
@@ -196,7 +175,7 @@ end
 local function parse_legacy(value, pos, r, r_percentage)
     pos = util.skip_space(value, pos)
 
-    if str_byte(value, pos) ~= COMMA then
+    if str_byte(value, pos) ~= BYTE.COMMA then
         return nil
     end
 
@@ -210,7 +189,7 @@ local function parse_legacy(value, pos, r, r_percentage)
 
     pos = util.skip_space(value, next_pos)
 
-    if str_byte(value, pos) ~= COMMA then
+    if str_byte(value, pos) ~= BYTE.COMMA then
         return nil
     end
 
@@ -227,7 +206,7 @@ local function parse_legacy(value, pos, r, r_percentage)
 
     local a
 
-    if str_byte(value, pos) == COMMA then
+    if str_byte(value, pos) == BYTE.COMMA then
         pos = util.skip_space(value, pos + 1)
 
         a, next_pos = read_alpha(value, pos)
@@ -285,7 +264,7 @@ local function parse_modern(value, pos, r)
 
     local a
 
-    if str_byte(value, pos) == SLASH then
+    if str_byte(value, pos) == BYTE.SLASH then
         pos = util.skip_space(value, pos + 1)
 
         local alpha_next
@@ -326,11 +305,11 @@ local function parse_rgb(value)
 
     local open_pos = 1
 
-    while open_pos <= len and str_byte(value, open_pos) ~= OPEN do
+    while open_pos <= len and str_byte(value, open_pos) ~= BYTE.OPEN_ROUND do
         open_pos = open_pos + 1
     end
 
-    if open_pos > len or str_byte(value, len) ~= CLOSE then
+    if open_pos > len or str_byte(value, len) ~= BYTE.CLOSE_ROUND then
         return nil
     end
 
@@ -362,7 +341,7 @@ local function parse_rgb(value)
     local separator_pos, had_space = util.skip_space(args, next_pos)
     local separator = str_byte(args, separator_pos)
 
-    if separator == COMMA then
+    if separator == BYTE.COMMA then
         return parse_legacy(args, separator_pos, r, r_percentage)
     end
 
@@ -377,29 +356,32 @@ end
 -- Source
 -- ============================================================================
 
----@type witch-colors.Parser
-return {
-    pattern = { RGB_PATTERN },
+--- @type witch-colors.Parser
+local M = {}
 
-    resolve = function(_parser, match, _bufnr, _row)
-        local r, g, b, a = parse_rgb(match.value)
+M.pattern = { RGB_PATTERN }
 
-        if r == nil then
-            return nil
-        end
+---Parse an RGB/RGBA color value.
+---@param value string
+---@return witch-colors.Color|nil
+function M.parse_color(value)
+	local r, g, b, a = parse_rgb(value)
+	if r == nil then return nil end
+	if a == nil then
+		return rgb_to_marked(r, g, b)
+	end
+	return rgba_to_marked(r, g, b, a)
+end
 
-        local color
+---Resolve an RGB/RGBA match.
+function M.resolve(_, match)
+	local color = M.parse_color(match.value)
+	if color == nil then return nil end
+	return {
+		color = color,
+		col_start = match.col_start,
+		col_end = match.col_end,
+	}
+end
 
-        if a == nil then
-            color = rgb_to_marked(r, g, b)
-        else
-            color = rgba_to_marked(r, g, b, a)
-        end
-
-        return {
-            color = color,
-            col_start = match.col_start,
-            col_end = match.col_end,
-        }
-    end,
-}
+return M

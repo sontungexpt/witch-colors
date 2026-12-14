@@ -75,11 +75,11 @@ You can customize how the plugin looks and behaves by passing options to `setup(
 
 ```lua
 require("witch-colors").setup({
-    -- How colors are displayed: "bg", "fg", or "ornament"
+    -- How colors are displayed: "bg", "fg", or "swatch"
     style = "bg",
 
-    -- The symbol and position used when style = "ornament"
-    ornament = {
+    -- The symbol and position used when style = "swatch"
+    swatch = {
         text = "■",
         side = "left", -- "left" or "right"
     },
@@ -104,8 +104,8 @@ require("witch-colors").setup({ style = "fg" })
 
 ```lua
 require("witch-colors").setup({
-    style = "ornament",
-    ornament = { text = "●", side = "right" },
+    style = "swatch",
+    swatch = { text = "●", side = "right" },
 })
 ```
 
@@ -182,3 +182,7 @@ The data-driven parser suite reads its cases from `spec/data/parser_vectors.md`.
 ## License
 
 MIT License — Copyright (c) 2026 Breno Prata.
+
+## Credits
+
+- Inspired by [brenoprata10/nvim-highlight-colors](https://github.com/brenoprata10/nvim-highlight-colors) (LSP color provider reference).

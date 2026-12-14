@@ -1,82 +1,67 @@
+--- Tailwind color class parser.
+---
+--- Supports utility prefix + palette color token:
+---   bg-red-500
+---   text-sky-300
+---   border-emerald-400
+---   ring-offset-slate-900
+---
+--- Prefixes: bg, text, border, ring, ring-offset, fill, stroke, from, via, to,
+---   divide, outline, accent, caret, shadow, placeholder, decoration.
+
 local PALETTE = require("witch-colors.palette.tailwind")
 
-local PREFIXES = {
-    "ring-offset",
-    "placeholder",
-    "decoration",
-    "divide",
-    "outline",
-    "accent",
-    "caret",
-    "shadow",
-    "stroke",
-    "border",
-    "ring",
-    "fill",
-    "from",
-    "via",
-    "to",
-    "bg",
-    "text",
+---@type witch-colors.Parser
+local M = {}
+
+local prefix_set = {
+	["ring-offset"] = true,
+	placeholder = true,
+	decoration = true,
+	divide = true,
+	outline = true,
+	accent = true,
+	caret = true,
+	shadow = true,
+	stroke = true,
+	border = true,
+	ring = true,
+	fill = true,
+	from = true,
+	via = true,
+	to = true,
+	bg = true,
+	text = true,
 }
 
-local patterns = {}
-local prefix_lengths = {}
+-- Captures: (prefix)(color-key-or-rest)
+M.pattern = { "%f[%w]([%a]+)%-([%a][%w%-]*)%f[^%w%-]" }
 
-for i = 1, #PREFIXES do
-    local prefix = PREFIXES[i]
+---Resolve a Tailwind class token to a palette color.
+function M.resolve(_, match)
+	local captures = match.captures
+	local prefix = captures and captures[1]
+	local key = captures and captures[2]
+	if type(prefix) ~= "string" or type(key) ~= "string" then
+		return nil
+	end
 
-    patterns[i] = "%f[%w]"
-        .. prefix:gsub("%-", "%%-")
-        .. "%-"
-        .. "[%a]+%-?%d*"
-        .. "%f[^%w%-]"
+	-- Handle multi-part prefix: ring-offset-*
+	if prefix == "ring" and key:sub(1, 7) == "offset-" then
+		prefix = "ring-offset"
+		key = key:sub(8)
+	end
 
-    prefix_lengths[prefix] = #prefix
+	if not prefix_set[prefix] then return nil end
+
+	local color = PALETTE[key]
+	if not color then return nil end
+
+	return {
+		color = color,
+		col_start = match.col_start,
+		col_end = match.col_end,
+	}
 end
 
----@type witch-colors.Parser
-return {
-    pattern = patterns,
-
-    resolve = function(_parser, match, _bufnr, _row)
-        local value = match.value
-        local separator = value:find("-", 1, true)
-
-        if not separator then
-            return nil
-        end
-
-        -- Resolve the prefix, including multi-part prefixes.
-        local prefix = value:sub(1, separator - 1)
-
-        if prefix == "ring" then
-            local next_separator = value:find("-", separator + 1, true)
-
-            if next_separator then
-                local extended_prefix = value:sub(1, next_separator - 1)
-
-                if prefix_lengths[extended_prefix] then
-                    separator = next_separator
-                    prefix = extended_prefix
-                end
-            end
-        end
-
-        if not prefix_lengths[prefix] then
-            return nil
-        end
-
-        local color = PALETTE[value:sub(separator + 1)]
-
-        if not color then
-            return nil
-        end
-
-        return {
-            color = color,
-            col_start = match.col_start,
-            col_end = match.col_end,
-        }
-    end,
-}
+return M
