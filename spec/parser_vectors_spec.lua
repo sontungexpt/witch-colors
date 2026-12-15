@@ -304,7 +304,8 @@ local function collect_matches(str, patterns)
         local init = 1
 
         while init <= str_len + 1 do
-            local first, last = str:find(pattern, init)
+            local results = { str:find(pattern, init) }
+            local first, last = results[1], results[2]
 
             if not first then
                 break
@@ -312,11 +313,19 @@ local function collect_matches(str, patterns)
 
             if last >= first then
                 count = count + 1
+                local captures = nil
+                if #results > 2 then
+                    captures = { n = #results - 2 }
+                    for c = 3, #results do
+                        captures[c - 2] = results[c]
+                    end
+                end
                 matches[count] = {
                     col_start = first - 1,
                     col_end = last,
                     value = str:sub(first, last),
                     pattern = pattern,
+                    captures = captures,
                 }
                 init = last + 1
             else

@@ -41,8 +41,12 @@ M.pattern = { "%f[%w]([%a]+)%-([%a][%w%-]*)%f[^%w%-]" }
 ---Resolve a Tailwind class token to a palette color.
 function M.resolve(_, match)
 	local captures = match.captures
-	local prefix = captures[1]
-	local key = captures[2]
+	local prefix = captures and captures[1]
+	local key = captures and captures[2]
+	if not prefix or not key then
+		prefix, key = match.value:match("^([%a]+)%-([%a][%w%-]*)$")
+		if not prefix or not key then return nil end
+	end
 
 	-- Handle multi-part prefix: ring-offset-*
 	if prefix == "ring" and key:sub(1, 7) == "offset-" then

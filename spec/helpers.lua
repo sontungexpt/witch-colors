@@ -36,6 +36,10 @@ function M.install_vim_stub(opts)
 		return false
 	end
 
+	vim.trim = vim.trim or function(s)
+		return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+	end
+
 	vim.tbl_extend = vim.tbl_extend or function(behavior, ...)
 		assert(behavior == "force" or behavior == "keep" or behavior == "error")
 		local out = {}
