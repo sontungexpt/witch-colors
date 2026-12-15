@@ -25,6 +25,7 @@ local file = require("witch-colors.util.file")
 local shared = require("witch-colors.parsers.shared")
 local PALETTE = require("witch-colors.palette.tailwind")
 
+---@class witch-colors.Parser.Tailwind : witch-colors.Parser
 local M = {}
 
 local PREFIXES = {
@@ -246,12 +247,6 @@ local function get_config_palette(bufnr)
     return config_palette_cache[path]
 end
 
----Resolve a Tailwind color class.
----@param _ witch-colors.ParserSpec
----@param match witch-colors.PatternMatch
----@param _line string
----@param bufnr integer
----@return witch-colors.SemanticColorMark|nil
 function M.resolve(_, match, _, bufnr)
     local captures = match.captures
     local prefix = captures[1]

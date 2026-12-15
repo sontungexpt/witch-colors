@@ -14,12 +14,13 @@ Easy to use, easy to configure, easy to extend.
 
 ## Features
 
-- 🎨 **Inline color preview** — show real colors as you type (`swatch`, `fg`, or `bg`)
-- 🔎 **Wide format support** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, Sass/Less `mix()`, LaTeX `xcolor` mixes (`red!50`)
-- 🧩 **CSS/Sass variables** — resolves `var(--name)` and `$name` by real source flow (current file + `@import`/`@use`/`@forward`), with async cached file/HTTP imports
-- 🧠 **Smart defaults** — parsers/providers run only where they make sense (filetype-aware `enabled`, per-buffer control)
-- 🔌 **LSP document colors** — optional provider (use this instead of Neovim built-in `vim.lsp.document_color`)
-- 🛠️ **Extensible + integration-ready** — add custom parsers/providers, `invalidate()` for async updates, and built-in `blink.cmp` / `nvim-cmp` helpers
+- 🎨 **Inline, real-color preview** — see the actual color as you type (`swatch`, `fg`, or `bg`), not just text guesses
+- 🔎 **Wide format coverage** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, Sass/Less `mix()`, LaTeX `xcolor` mixes (`red!50`)
+- ⚡ **Async variable resolution (no blocking)** — resolves `var(--name)` / `$name` by real source flow (current buffer + `@import`/`@use`/`@forward`), with cached local file + HTTP imports and stale-while-revalidate refresh
+- 🧭 **Project-aware Tailwind colors** — merges builtin palette with `tailwind.config.{json,lua}` colors (loaded async & cached)
+- 🧠 **Smart by default** — parsers/providers run only where they make sense (filetype-aware `enabled`, per-buffer control, visible-range rendering)
+- 🔌 **LSP document colors (optional)** — use the built-in provider instead of Neovim’s `vim.lsp.document_color`
+- 🛠️ **Extensible & async-friendly** — add custom parsers/providers, call `invalidate()` when background work finishes, plus built-in `blink.cmp` / `nvim-cmp` color helpers
 
 ## Requirements
 
