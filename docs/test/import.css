@@ -1,4 +1,9 @@
+/* Imported vars (local @import) and also used for HTTP import test */
 :root {
   --imported: #22c55e;
   --imported-alpha: rgba(34, 197, 94, 0.4);
+
+  --http-brand: #1e90ff;
+  --http-accent: rgb(255 99 71);
+  --http-ok: hsl(140 70% 45%);
 }

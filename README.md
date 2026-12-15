@@ -80,6 +80,7 @@ require("witch-colors").setup({
   },
 
   -- Built-in parsers.
+  -- enabled accepts: true | false | { "ft", ... } | function(bufnr, filetype): boolean
   parsers = {
     hex = {
       path = "witch-colors.parsers.hex",
@@ -90,76 +91,74 @@ require("witch-colors").setup({
 
     rgb = {
       path = "witch-colors.parsers.rgb",
-      enabled = function(_, ft)
-        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
-          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
-          or ft == "javascript" or ft == "javascriptreact"
-          or ft == "typescript" or ft == "typescriptreact"
-      end,
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
       priority = 3,
     },
 
     hsl = {
       path = "witch-colors.parsers.hsl",
-      enabled = function(_, ft) -- same as rgb
-        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
-          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
-          or ft == "javascript" or ft == "javascriptreact"
-          or ft == "typescript" or ft == "typescriptreact"
-      end,
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
       priority = 4,
     },
 
     hsl_bare = {
       path = "witch-colors.parsers.hsl.bare",
-      enabled = function(_, ft) -- css-like filetypes
-        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
-          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
-      end,
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro" },
       priority = 5,
     },
 
-    hwb   = { path = "witch-colors.parsers.hwb",   enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
-    lab   = { path = "witch-colors.parsers.lab",   enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
-    lch   = { path = "witch-colors.parsers.lch",   enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
-    oklab = { path = "witch-colors.parsers.oklab", enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
-    oklch = { path = "witch-colors.parsers.oklch", enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
-    hsluv = { path = "witch-colors.parsers.hsluv", enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
+    hwb = {
+      path = "witch-colors.parsers.hwb",
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      priority = 5,
+    },
+    lab = {
+      path = "witch-colors.parsers.lab",
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      priority = 5,
+    },
+    lch = {
+      path = "witch-colors.parsers.lch",
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      priority = 5,
+    },
+    oklab = {
+      path = "witch-colors.parsers.oklab",
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      priority = 5,
+    },
+    oklch = {
+      path = "witch-colors.parsers.oklch",
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      priority = 5,
+    },
+    hsluv = {
+      path = "witch-colors.parsers.hsluv",
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      priority = 5,
+    },
 
     css_named = {
       path = "witch-colors.parsers.css-named",
-      enabled = function(_, ft) -- css-like filetypes
-        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
-          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
-      end,
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro" },
       priority = 6,
     },
 
     xcolor = {
       path = "witch-colors.parsers.xcolor",
-      enabled = function(_, ft) -- LaTeX/TeX filetypes
-        return ft == "tex" or ft == "plaintex" or ft == "latex" or ft == "bib"
-      end,
+      enabled = { "tex", "plaintex", "latex", "bib" },
       priority = 6,
     },
 
     variables = {
       path = "witch-colors.parsers.variables",
-      enabled = function(_, ft) -- same as rgb
-        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
-          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
-          or ft == "javascript" or ft == "javascriptreact"
-          or ft == "typescript" or ft == "typescriptreact"
-      end,
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
       priority = 8,
     },
 
     sgr = {
       path = "witch-colors.parsers.sgr",
-      enabled = function(_, ft)
-        return ft == "log" or ft == "text" or ft == "conf" or ft == "config"
-          or ft == "sh" or ft == "bash" or ft == "zsh"
-      end,
+      enabled = { "log", "text", "conf", "config", "sh", "bash", "zsh" },
       priority = 7,
       config = {
         raw_c1 = false,    -- raw 0x9B CSI (can conflict with UTF-8 bytes)
@@ -171,12 +170,7 @@ require("witch-colors").setup({
 
     tailwind = {
       path = "witch-colors.parsers.tailwind",
-      enabled = function(_, ft) -- same as rgb
-        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
-          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
-          or ft == "javascript" or ft == "javascriptreact"
-          or ft == "typescript" or ft == "typescriptreact"
-      end,
+      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
       priority = 10,
     },
   },
@@ -328,6 +322,12 @@ enabled = function(bufnr, filetype)
 end
 ```
 
+**Where to put fields (when using `path`)**
+- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `config`  
+  (witch-colors reads these before loading the module)
+- **In the lazy module file (optional here):** `parse`, `pattern`, `resolve`, and your custom methods (e.g. `parse_color`)  
+  (loaded only when needed)
+
 ## Custom providers
 
 Use a provider when colors come from an external source that returns positioned color ranges/items (LSP, CLI, cache, generated data), not plain text matching.
@@ -375,6 +375,12 @@ Notes:
 - Keep your own cache in the provider.
 - If your data updates asynchronously, call `require("witch-colors").invalidate(bufnr)` (or a range) after updating cache.
 - The plugin loads lazily. If you register autocmds in `attach()`, they may miss an event that already happened (for example the current buffer was opened before attach). In that case, do an initial fetch/update in `attach()` yourself, then call `require("witch-colors").invalidate(bufnr)` to make lifecycle call `provide()` again. (`invalidate()` does not update your cache/data.)
+
+**Where to put fields (when using `path`)**
+- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `config`  
+  (witch-colors reads these before loading the module)
+- **In the lazy module file (optional here):** `attach`, `detach`, `provide`, and your custom methods  
+  (loaded only when needed)
 
 ## Completion integration
 

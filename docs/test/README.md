@@ -12,13 +12,12 @@ Manual samples for parser/render checks. Open these files in Neovim with `witch-
 
 ## Files
 
-- `colors.css` - hex, 0x, rgb/rgba, hsl/hsla, bare HSL vars, named colors, var usage, @import
-- `import.css` - imported CSS variables for var-usage test
-- `http-vars.css` - CSS vars served over HTTP (for HTTP import test)
-- `colors-http.css` - `@import url("http://...")` HTTP import test
+- `colors.css` - hex, 0x, rgb/rgba, hsl/hsla, bare HSL vars, named colors, var usage, @import, HWB/Lab/LCH/OKLab/OKLCH/HSLuv
+- `import.css` - imported CSS variables (local `@import`) and HTTP import test source
+- `colors-http.css` - `@import url("http://127.0.0.1:8765/import.css")` HTTP import test
 - `colors.scss` - CSS syntax in SCSS
 - `colors.html` - inline styles and class attributes
-- `colors.tsx` - JS/TSX literals + Tailwind class tokens
+- `colors.tsx` - JS/TSX literals + Tailwind class tokens + new color-space functions
 - `colors.lua` - hex/0x values in Lua
 - `colors.toml` - hex values
 - `colors.json` - hex values

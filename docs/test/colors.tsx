@@ -12,3 +12,12 @@ export function Demo() {
     </div>
   );
 }
+
+export const newSpaces = {
+  hwb: "hwb(200 10% 20%)",
+  lab: "lab(62.5% 40 -30)",
+  lch: "lch(60% 50 120 / 50%)",
+  oklab: "oklab(0.7 0.1 -0.1)",
+  oklch: "oklch(62.8% 0.2577 29.23)",
+  hsluv: "hsluv(12.177 100% 53.237%)",
+};

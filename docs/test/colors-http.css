@@ -6,7 +6,7 @@
  * Then open this file in Neovim with witch-colors enabled.
  * The vars below should resolve after async fetch completes.
  */
-@import url("http://127.0.0.1:8765/http-vars.css");
+@import url("http://127.0.0.1:8765/import.css");
 
 .http-import-demo {
   color: var(--http-brand);

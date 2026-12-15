@@ -32,3 +32,14 @@
   background: dodgerblue;
   border-color: RebeccaPurple;
 }
+
+/* New color spaces */
+.new-spaces {
+  color: hwb(200 10% 20%);
+  background: hwb(200 10% 20% / 0.5);
+  border-color: lab(62.5% 40 -30);
+  outline-color: lch(60% 50 120 / 50%);
+  fill: oklab(0.7 0.1 -0.1);
+  stroke: oklch(62.8% 0.2577 29.23);
+  accent-color: hsluv(12.177 100% 53.237%);
+}

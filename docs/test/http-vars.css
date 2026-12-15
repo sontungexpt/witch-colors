@@ -1,6 +1,0 @@
-/* Served over HTTP for variables parser HTTP import test */
-:root {
-  --http-brand: #1e90ff;
-  --http-accent: rgb(255 99 71);
-  --http-ok: hsl(140 70% 45%);
-}
