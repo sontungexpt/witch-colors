@@ -550,6 +550,7 @@ function M.enable(bufnr)
         "BufWinEnter",
         "WinScrolled",
         "TabEnter",
+        "InsertLeave",
     }, {
         group = group,
         callback = function(args)

@@ -7,11 +7,17 @@
   --hsl-bare: 210 50% 40%;
   --hsl-bare-alpha: 210 50% 40% / 50%;
   --test: #ffffff;
+  --test2: #ffff00;
   --test1: #000000;
+  --test3: #000fff;
+  --test4: #000fff;
+  --test5: #000fff;
+  --test6: #000fff;
+  --test6: #000fff;
 }
 
 .card {
-  test: var(--test1);
+  fill: var(--test7);
   fill: var(--test);
   color: #fff; /* short hex (enable hex.config.short) */
   background: #112233;
