@@ -88,30 +88,36 @@ local state = {
 --- @param last_row integer 0-based exclusive
 --- @param parsers witch-colors.ParserSpec[]
 --- @param parser_count integer
---- @param providers? witch-colors.ProviderSpec[]
---- @param provider_count? integer
+--- @param providers witch-colors.ProviderSpec[]
+--- @param provider_count integer
 local function render_rows(bufnr, first_row, last_row, parsers, parser_count, providers, provider_count)
     -- Clear old marks only in this interval before applying the
     -- newly calculated marks. This also removes stale marks.
     Renderer.clear(bufnr, first_row, last_row)
 
-    provider_count = provider_count or 0
-    if parser_count == 0 and provider_count == 0 then
-        return
-    end
+    local marks, mark_count
 
-    local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
-    local marks = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
-
-    if marks then
-        Renderer.render_many(bufnr, marks)
+    if parser_count > 0 then
+        local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
+        marks, mark_count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
     end
 
     if provider_count > 0 then
-        local pmarks = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
+        local pmarks, pcount = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
         if pmarks then
-            Renderer.render_many(bufnr, pmarks)
+            if not marks then
+                marks, mark_count = pmarks, pcount
+            else
+                for i = 1, pcount do
+                    mark_count = mark_count + 1
+                    marks[mark_count] = pmarks[i]
+                end
+            end
         end
+    end
+
+    if marks then
+        Renderer.render_many(bufnr, marks)
     end
 end
 

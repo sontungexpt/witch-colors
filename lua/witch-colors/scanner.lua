@@ -48,49 +48,58 @@ end
 -- Enabled specs
 -- ============================================================================
 
+
 --- Check whether a parser/provider is enabled for a buffer.
 ---
 --- Supported values:
 --- - `true`: always enabled
---- - function(bufnr, bufname): custom predicate
---- - string: Lua pattern matched against buffer name
---- - string[]: any pattern matched against buffer name
+--- - function(bufnr, filetype): custom predicate
+--- - string[]: enabled when buffer filetype is in the list
 ---
---- @param setting any
+--- @param setting witch-colors.Parser.Enabled|witch-colors.Provider.Enabled
 --- @param bufnr integer
---- @param bufname string
+--- @param filetype string
 --- @return boolean
-local function is_enabled(setting, bufnr, bufname)
+local function is_enabled(setting, bufnr, filetype)
     if setting == true then return true end
 
     local kind = type(setting)
     if kind == "function" then
-        return setting(bufnr, bufname) == true
-    elseif kind == "string" then
-        return str_find(bufname, setting) ~= nil
+        return setting(bufnr, filetype) == true
     elseif kind == "table" then
-        for i = 1, #setting do
-            local pattern = setting[i]
-            if type(pattern) == "string" and str_find(bufname, pattern) ~= nil then
-                return true
-            end
-        end
+        return vim.list_contains(setting, filetype)
     end
 
     return false
 end
 
+
+--- Resolve a numeric priority (supports function priorities).
+---@param spec witch-colors.ParserSpec|witch-colors.ProviderSpec
+---@param bufnr integer
+---@return integer
+local function priority_of(spec, bufnr)
+    local p = spec.priority
+    if type(p) == "function" then
+        p = p(bufnr)
+    end
+    if type(p) == "number" then
+        return p
+    end
+    return 999
+end
+
 --- Insert a spec into a priority-sorted list (ascending; stable on ties).
---- @param result table
---- @param count integer
---- @param spec table
---- @return integer count
-local function insert_by_priority(result, count, spec)
-    local priority = spec.priority
-    if type(priority) ~= "number" then priority = 999 end
+---@param result (witch-colors.ParserSpec|witch-colors.ProviderSpec)[]
+---@param count integer
+---@param spec witch-colors.ParserSpec|witch-colors.ProviderSpec
+---@param bufnr integer
+---@return integer
+local function insert_by_priority(result, count, spec, bufnr)
+    local priority = priority_of(spec, bufnr)
 
     local pos = count + 1
-    while pos > 1 and (result[pos - 1].priority or 999) > priority do
+    while pos > 1 and priority_of(result[pos - 1], bufnr) > priority do
         result[pos] = result[pos - 1]
         pos = pos - 1
     end
@@ -149,9 +158,10 @@ function M.enabled_providers(bufnr)
         return {}, 0
     end
 
+    local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
+
     local result = {}
     local count = 0
-    local bufname = api.nvim_buf_get_name(bufnr)
     local seen = {}
 
     for _, provider in pairs(providers) do
@@ -159,10 +169,10 @@ function M.enabled_providers(bufnr)
             ---@cast provider witch-colors.ProviderSpec
             seen[provider] = true
 
-            if is_enabled(provider.enabled, bufnr, bufname) then
+            if is_enabled(provider.enabled, bufnr, filetype) then
                 provider = lazy(provider)
                 attach_provider(provider)
-                count = insert_by_priority(result, count, provider)
+                count = insert_by_priority(result, count, provider, bufnr)
             else
                 detach_provider(provider)
             end
@@ -190,12 +200,12 @@ end
 function M.enabled_parsers(bufnr)
     local result = {}
     local count = 0
-    local bufname = api.nvim_buf_get_name(bufnr)
+    local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
 
     for _, parser in pairs(config.parsers) do
-        if type(parser) == "table" and is_enabled(parser.enabled, bufnr, bufname) then
+        if type(parser) == "table" and is_enabled(parser.enabled, bufnr, filetype) then
             parser = lazy(parser)
-            count = insert_by_priority(result, count, parser)
+            count = insert_by_priority(result, count, parser, bufnr)
         end
     end
 
@@ -284,48 +294,102 @@ end
 --- Semantic `color` is translated into the configured highlight attribute:
 ---   style = "fg" -> fg
 ---   style = "bg" -> bg
+---   style = "swatch" -> fg + swatch (no bg)
 ---
 --- Explicit fg/bg values are ignored when semantic `color` is provided.
 ---
---- @param mark witch-colors.ColorMark
+--- @param mark witch-colors.ColorMark|witch-colors.SemanticColorMark|witch-colors.RowColorMark
 --- @param row integer 0-based buffer row
 --- @return witch-colors.RowColorMark
 local function normalize_mark(mark, row)
-    --- @cast mark witch-colors.RowColorMark
-    if row ~= nil then
-        mark.row = row
-    end
+    ---@cast mark witch-colors.RowColorMark|witch-colors.SemanticColorMark
+    mark.row = row
 
     local style = config.style
-
-    --- @cast mark witch-colors.SemanticColorMark
     local color = mark.color
+    local swatch = config.swatch
 
     if color ~= nil then
-        if style == "bg" then
+        mark.color = nil
+        if style == "swatch" then
+            mark.fg = color
+            mark.bg = nil
+            mark.swatch = mark.swatch or swatch.text or "■"
+            mark.swatch_side = mark.swatch_side or swatch.side or "left"
+        elseif style == "bg" then
             mark.bg = color
             mark.fg = nil
+            mark.swatch = nil
         else
             mark.fg = color
             mark.bg = nil
+            mark.swatch = nil
         end
-
-        mark.color = nil
+        return mark --[[@as witch-colors.RowColorMark]]
     end
 
     if style == "swatch" then
-        local swatch = config.swatch or {}
+        -- Explicit mark (no semantic color): keep color on swatch, never as background.
+        mark.fg = mark.fg or mark.bg or mark.sp
+        mark.bg = nil
         mark.swatch = mark.swatch or swatch.text or "■"
         mark.swatch_side = mark.swatch_side or swatch.side or "left"
     end
 
-    --- @cast mark witch-colors.RowColorMark
-    return mark
+    return mark --[[@as witch-colors.RowColorMark]]
+end
+
+---@class (private) witch-colors.scanner.MarkEntry
+---@field mark witch-colors.RowColorMark
+---@field len integer
+
+--- Overlap rule for collect: longer span wins.
+---@param entries witch-colors.scanner.MarkEntry[]
+---@param n integer
+---@param s integer
+---@param e integer
+---@param len integer
+---@return boolean accept
+---@return boolean has_overlap
+local function can_replace(entries, n, s, e, len)
+    local has_overlap = false
+    for i = 1, n do
+        local cur = entries[i]
+        local m = cur.mark
+        if s < m.col_end and e > m.col_start then
+            if cur.len >= len then
+                return false, false
+            end
+            has_overlap = true
+        end
+    end
+    return true, has_overlap
+end
+
+---@param entries witch-colors.scanner.MarkEntry[]
+---@param n integer
+---@param s integer
+---@param e integer
+---@return integer
+local function remove_overlaps(entries, n, s, e)
+    local i = 1
+    while i <= n do
+        local m = entries[i].mark
+        if s < m.col_end and e > m.col_start then
+            entries[i] = entries[n]
+            entries[n] = nil
+            n = n - 1
+        else
+            i = i + 1
+        end
+    end
+    return n
 end
 
 --- Collect color marks from providers for a visible range.
 ---
 --- Providers are cache/event-driven: `provide()` must read cached data only.
+--- Overlaps: longer span wins.
 ---
 --- @param bufnr integer
 --- @param first_row integer
@@ -335,8 +399,11 @@ end
 --- @return witch-colors.RowColorMark[]|nil marks
 --- @return integer count
 function M.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
-    local marks
+    ---@type witch-colors.RowColorMark[]
+    local marks = {}
     local mark_count = 0
+    ---@type table<integer, witch-colors.scanner.MarkEntry[]>
+    local by_row = {}
 
     for i = 1, provider_count do
         local provider = providers[i]
@@ -348,26 +415,46 @@ function M.collect_provider_marks(bufnr, first_row, last_row, providers, provide
                     local mark = provided[j]
                     local row = mark.row
                     if type(row) == "number" and row >= first_row and row < last_row then
-                        normalize_mark(mark, row)
-
-                        mark_count = mark_count + 1
-                        marks = marks or {}
-                        marks[mark_count] = mark
+                        local s, e = mark.col_start, mark.col_end
+                        local len = e - s
+                        local bucket = by_row[row]
+                        local n = bucket and #bucket or 0
+                        local accept, has_overlap = true, false
+                        if bucket then
+                            accept, has_overlap = can_replace(bucket, n, s, e, len)
+                        end
+                        if accept then
+                            if not bucket then
+                                bucket = {}
+                                by_row[row] = bucket
+                            elseif has_overlap then
+                                n = remove_overlaps(bucket, n, s, e)
+                            end
+                            bucket[n + 1] = { mark = normalize_mark(mark, row), len = len }
+                        end
                     end
                 end
             end
         end
     end
 
+    for row = first_row, last_row - 1 do
+        local bucket = by_row[row]
+        if bucket then
+            for i = 1, #bucket do
+                mark_count = mark_count + 1
+                marks[mark_count] = bucket[i].mark
+            end
+        end
+    end
+
+    if mark_count == 0 then return nil, 0 end
     return marks, mark_count
 end
 
 --- Collect normalized color marks for a line range.
 ---
---- Parsers are pre-sorted by ascending priority (lower number = higher
---- priority). For each line, parsers run in that order and their color marks
---- are emitted in order. This keeps priority handling simple (no overlap
---- conflict resolution like url-open).
+--- Overlaps: longer span wins.
 ---
 --- @param bufnr integer
 --- @param first_row integer 0-based inclusive
@@ -377,12 +464,35 @@ end
 --- @return witch-colors.RowColorMark[]|nil marks
 --- @return integer count
 function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
-    local marks
+    if parser_count == 0 then return nil, 0 end
+
+    ---@type witch-colors.RowColorMark[]
+    local marks = {}
     local mark_count = 0
+    ---@type witch-colors.scanner.MarkEntry[]
+    local line_marks = {}
+    local line_count = 0
+    ---@type integer
+    local row = 0
+
+    ---@param mark witch-colors.ColorMark|nil
+    local function push_mark(mark)
+        if not mark then return end
+        local s, e = mark.col_start, mark.col_end
+        local len = e - s
+        local accept, has_overlap = can_replace(line_marks, line_count, s, e, len)
+        if not accept then return end
+        if has_overlap then
+            line_count = remove_overlaps(line_marks, line_count, s, e)
+        end
+        line_count = line_count + 1
+        line_marks[line_count] = { mark = normalize_mark(mark, row), len = len }
+    end
 
     for line_index = 1, #lines do
         local line = lines[line_index]
-        local row = first_row + line_index - 1
+        row = first_row + line_index - 1
+        line_count = 0
 
         for parser_index = 1, parser_count do
             local parser = parsers[parser_index]
@@ -393,12 +503,7 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
                 local parsed = parse(parser, line, bufnr, row)
                 if parsed then
                     for i = 1, #parsed do
-                        local mark = parsed[i]
-                        normalize_mark(mark, row)
-
-                        mark_count = mark_count + 1
-                        marks = marks or {}
-                        marks[mark_count] = mark
+                        push_mark(parsed[i])
                     end
                 end
             else
@@ -408,38 +513,31 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
                 end
 
                 if patterns then
-                    local matches, match_count = find_matches(line, patterns)
+                    local matches, mcount = find_matches(line, patterns)
                     if matches then
                         local resolve = parser.resolve
-
-                        for i = 1, match_count do
+                        for i = 1, mcount do
                             local match = matches[i]
-                            local mark
-
-                            if resolve then
-                                mark = resolve(parser, match, line, bufnr, row)
-                            else
-                                mark = {
-                                    color = match.value,
-                                    col_start = match.col_start,
-                                    col_end = match.col_end,
-                                }
-                            end
-
-                            if mark then
-                                normalize_mark(mark, row)
-
-                                mark_count = mark_count + 1
-                                marks = marks or {}
-                                marks[mark_count] = mark
-                            end
+                            local mark = resolve and resolve(parser, match, line, bufnr, row) or {
+                                color = match.value,
+                                col_start = match.col_start,
+                                col_end = match.col_end,
+                            }
+                            push_mark(mark)
                         end
                     end
                 end
             end
         end
+
+        for i = 1, line_count do
+            mark_count = mark_count + 1
+            marks[mark_count] = line_marks[i].mark
+            line_marks[i] = nil
+        end
     end
 
+    if mark_count == 0 then return nil, 0 end
     return marks, mark_count
 end
 

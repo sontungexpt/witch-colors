@@ -99,7 +99,7 @@ do
 
 		if not cleanup_registered then
 			cleanup_registered = vim.api.nvim_create_autocmd("BufWipeout", {
-				group = vim.api.nvim_create_augroup("witch-colors.parsers.buffer-scan", { clear = true }),
+				group = vim.api.nvim_create_augroup("witch-colors.parsers.buffer-scan.bufwipeout", { clear = true }),
 				callback = function(args)
 					for _, bucket in pairs(buffer_scans) do
 						bucket[args.buf] = nil

@@ -10,36 +10,52 @@ local M = {}
 -- ============================================================================
 
 local CSS_FILETYPES = {
-	css = true,
-	scss = true,
-	sass = true,
-	less = true,
-	html = true,
-	vue = true,
-	svelte = true,
-	astro = true,
+    css = true,
+    scss = true,
+    sass = true,
+    less = true,
+    html = true,
+    vue = true,
+    svelte = true,
+    astro = true,
 }
 
 local SCRIPT_FILETYPES = {
-	javascript = true,
-	javascriptreact = true,
-	typescript = true,
-	typescriptreact = true,
+    javascript = true, javascriptreact = true, typescript = true, typescriptreact = true,
 }
 
 ---Enable for CSS-like filetypes.
----@param bufnr integer
+---@param _ integer
+---@param filetype string
 ---@return boolean
-local function css_supported(bufnr)
-	return CSS_FILETYPES[api.nvim_get_option_value("filetype", { buf = bufnr })] == true
+local function css_enabled(_, filetype)
+    return CSS_FILETYPES[filetype] == true
 end
 
 ---Enable for CSS-like and JS/TS filetypes.
----@param bufnr integer
+---@param _ integer
+---@param filetype string
 ---@return boolean
-local function css_script_supported(bufnr)
-	local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
-	return CSS_FILETYPES[filetype] == true or SCRIPT_FILETYPES[filetype] == true
+local function css_script_enabled(_, filetype)
+    return CSS_FILETYPES[filetype] == true or SCRIPT_FILETYPES[filetype] == true
+end
+
+local SGR_FILETYPES = {
+    log = true,
+    text = true,
+    conf = true,
+    config = true,
+    sh = true,
+    bash = true,
+    zsh = true,
+}
+
+---Enable for filetypes that commonly contain ANSI/SGR color codes.
+---@param _ integer
+---@param filetype string
+---@return boolean
+local function sgr_enabled(_, filetype)
+    return SGR_FILETYPES[filetype] == true
 end
 
 -- ============================================================================
@@ -48,94 +64,94 @@ end
 
 --- @type witch-colors.Config
 local config = {
-	style = "swatch",
+    style = "swatch",
 
-	swatch = {
-		text = "■",
-		side = "left",
-	},
+    swatch = {
+        text = "■",
+        side = "left",
+    },
 
-	excluded = {
-		filetypes = { "NvimTree" },
-		buftypes = { },
-		buffer = nil,
-	},
+    excluded = {
+        filetypes = { "NvimTree" },
+        buftypes = {},
+        buffer = nil,
+    },
 
-	parsers = {
-		---@type witch-colors.ParserSpec<witch-colors.parsers.hex.Config>
-		hex = {
-			path = "witch-colors.parsers.hex",
-			enabled = true,
-			priority = 1,
-			config = { short = false },
-		},
+    parsers = {
+        ---@type witch-colors.ParserSpec<witch-colors.parsers.hex.Config>
+        hex = {
+            path = "witch-colors.parsers.hex",
+            enabled = true,
+            priority = 1,
+            config = { short = false },
+        },
 
-		rgb = {
-			path = "witch-colors.parsers.rgb",
-			priority = 3,
-			enabled = css_script_supported,
-		},
+        rgb = {
+            path = "witch-colors.parsers.rgb",
+            priority = 3,
+            enabled = css_script_enabled,
+        },
 
-		hsl = {
-			path = "witch-colors.parsers.hsl",
-			priority = 4,
-			enabled = css_script_supported,
-		},
+        hsl = {
+            path = "witch-colors.parsers.hsl",
+            priority = 4,
+            enabled = css_script_enabled,
+        },
 
-		hsl_bare = {
-			path = "witch-colors.parsers.hsl.bare",
-			priority = 5,
-			enabled = css_supported,
-		},
+        hsl_bare = {
+            path = "witch-colors.parsers.hsl.bare",
+            priority = 5,
+            enabled = css_enabled,
+        },
 
-		css_named = {
-			path = "witch-colors.parsers.css-named",
-			enabled = css_supported,
-			priority = 6,
-		},
+        css_named = {
+            path = "witch-colors.parsers.css-named",
+            enabled = css_enabled,
+            priority = 6,
+        },
 
-		var_usage = {
-			path = "witch-colors.parsers.var-usage",
-			enabled = css_script_supported,
-			priority = 8,
-		},
+        var_usage = {
+            path = "witch-colors.parsers.var-usage",
+            enabled = css_script_enabled,
+            priority = 8,
+        },
 
-		---@type witch-colors.ParserSpec<witch-colors.parsers.sgr.Config>
-		sgr = {
-			path = "witch-colors.parsers.sgr",
-			enabled = true,
-			priority = 7,
-			config = {
-				-- Raw 0x9B can be a UTF-8 continuation byte.
-				raw_c1 = false,
+        ---@type witch-colors.ParserSpec<witch-colors.parsers.sgr.Config>
+        sgr = {
+            path = "witch-colors.parsers.sgr",
+            enabled = sgr_enabled,
+            priority = 7,
+            config = {
+                -- Raw 0x9B can be a UTF-8 continuation byte.
+                raw_c1 = false,
 
-				-- Non-standard shorthand: 38:2:R:G:B. T.416 requires CSID.
-				legacy_rgb = false,
+                -- Non-standard shorthand: 38:2:R:G:B. T.416 requires CSID.
+                legacy_rgb = false,
 
-				-- De facto xterm/mixed form: 38;2:CSID:R:G:B.
-				mixed_sep = true,
+                -- De facto xterm/mixed form: 38;2:CSID:R:G:B.
+                mixed_sep = true,
 
-				-- Convert T.416 CMY/CMYK modes to RGB.
-				cmy_cmyk = true,
-			},
-		},
+                -- Convert T.416 CMY/CMYK modes to RGB.
+                cmy_cmyk = true,
+            },
+        },
 
-		tailwind = {
-			path = "witch-colors.parsers.tailwind",
-			enabled = css_script_supported,
-			priority = 10,
-		},
-	},
+        tailwind = {
+            path = "witch-colors.parsers.tailwind",
+            enabled = css_script_enabled,
+            priority = 10,
+        },
+    },
 
-	-- Event/cache-driven providers (e.g. LSP). Providers must keep their own
-	-- cache; `provide()` is called during render for the visible range only.
-	providers = {
-		lsp = {
-			path = "witch-colors.providers.lsp",
-			enabled = false,
-			priority = 100,
-		},
-	},
+    -- Event/cache-driven providers (e.g. LSP). Providers must keep their own
+    -- cache; `provide()` is called during render for the visible range only.
+    providers = {
+        lsp = {
+            path = "witch-colors.providers.lsp",
+            enabled = false,
+            priority = 100,
+        },
+    },
 }
 
 -- ============================================================================
@@ -154,27 +170,27 @@ local config = {
 --- @param user any The value to merge into `base`.
 --- @return any merged
 local function merge(base, user)
-	if base == nil then return user end
+    if base == nil then return user end
 
-	local base_type = type(base)
-	if base_type ~= type(user) then
-		return user
-	elseif base_type ~= "table" then
-		return user
-	end
+    local base_type = type(base)
+    if base_type ~= type(user) then
+        return user
+    elseif base_type ~= "table" then
+        return user
+    end
 
-	--- @cast base table
-	--- @cast user table
+    --- @cast base table
+    --- @cast user table
 
-	-- Replace arrays entirely.
-	if islist(base) and islist(user) then return user end
+    -- Replace arrays entirely.
+    if islist(base) and islist(user) then return user end
 
-	-- Recursively merge maps.
-	for k, v in pairs(user) do
-		base[k] = merge(base[k], v)
-	end
+    -- Recursively merge maps.
+    for k, v in pairs(user) do
+        base[k] = merge(base[k], v)
+    end
 
-	return base
+    return base
 end
 
 -- ============================================================================
@@ -192,16 +208,16 @@ end
 --- @param bufnr integer Buffer handle.
 --- @return boolean
 M.is_excluded = function(bufnr)
-	if not api.nvim_buf_is_valid(bufnr) then return true end
+    if not api.nvim_buf_is_valid(bufnr) then return true end
 
-	local excluded = config.excluded
-	local opts = { buf = bufnr }
+    local excluded = config.excluded
+    local opts = { buf = bufnr }
 
-	if excluded.buftypes and list_contains(excluded.buftypes, api.nvim_get_option_value("buftype", opts)) then return true end
-	if excluded.filetypes and list_contains(excluded.filetypes, api.nvim_get_option_value("filetype", opts)) then return true end
-	if excluded.buffer and excluded.buffer(bufnr) then return true end
+    if excluded.buftypes and list_contains(excluded.buftypes, api.nvim_get_option_value("buftype", opts)) then return true end
+    if excluded.filetypes and list_contains(excluded.filetypes, api.nvim_get_option_value("filetype", opts)) then return true end
+    if excluded.buffer and excluded.buffer(bufnr) then return true end
 
-	return false
+    return false
 end
 
 --- Read-only view of the active configuration.
@@ -211,7 +227,7 @@ end
 ---
 --- @type witch-colors.Config
 M.current = setmetatable({}, {
-	__index = config,
+    __index = config,
 
     __newindex = function()
         error("witch-colors config is read-only; call override(opts)")
@@ -221,7 +237,7 @@ M.current = setmetatable({}, {
         return pairs(config)
     end,
 
-	__metatable = false,
+    __metatable = false,
 })
 
 --- Apply user configuration overrides.
@@ -236,13 +252,13 @@ M.current = setmetatable({}, {
 --- @param override table|nil User configuration overrides.
 --- @return witch-colors.Config Current read-only configuration.
 M.override = function(override)
-	if override == nil then return M.current end
+    if override == nil then return M.current end
 
-	for k, v in pairs(override) do
-		config[k] = merge(config[k], v)
-	end
+    for k, v in pairs(override) do
+        config[k] = merge(config[k], v)
+    end
 
-	return M.current
+    return M.current
 end
 
 return M

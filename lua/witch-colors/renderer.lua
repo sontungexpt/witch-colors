@@ -59,6 +59,7 @@ local WHITE = 0xFFFFFF
 local HL_GROUP_PREFIX = "witch-colors_"
 local NAMESPACE_ID = api.nvim_create_namespace("witch-colors")
 local NORMAL_HL_GROUP_OPTS = { id = api.nvim_get_hl_id_by_name("Normal") }
+local NORMAL_FLOAT_HL_GROUP_OPTS = { id = api.nvim_get_hl_id_by_name("NormalFloat") }
 
 local M = {}
 
@@ -98,8 +99,13 @@ api.nvim_create_autocmd("ColorScheme", {
 -- ============================================================================
 
 --- Refresh the Normal background and invalidate backdrop-dependent colors.
+--- Uses NormalFloat for float windows; falls back to Normal/default.
 local function sync_normal_bg()
-    local new_bg = api.nvim_get_hl(0, NORMAL_HL_GROUP_OPTS).bg
+    local win = api.nvim_get_current_win()
+    local is_float = api.nvim_win_is_valid(win) and api.nvim_win_get_config(win).relative ~= ""
+    local hl_group_opts = is_float and NORMAL_FLOAT_HL_GROUP_OPTS or NORMAL_HL_GROUP_OPTS
+
+    local new_bg = api.nvim_get_hl(0, hl_group_opts).bg
         or (vim.o.background == "dark" and BLACK or WHITE)
 
     if new_bg ~= normal_bg then
@@ -472,9 +478,10 @@ end
 --- @param mark witch-colors.RowColorMark
 local function draw_swatch(bufnr, mark)
     local hl_group = ensure_hl_group(mark)
+    if not hl_group then return end
 
     local side = mark.swatch_side or "left"
-    local text = mark.swatch or ""
+    local text = mark.swatch or "■"
     local row = mark.row
 
     local anchor_col = side == "left" and mark.col_start or mark.col_end
@@ -504,7 +511,7 @@ local function draw_swatch(bufnr, mark)
         end
     end
 
-    for i = 1, existing_count do
+    for i = 1, #existing do
         nvim_buf_del_extmark(bufnr, NAMESPACE_ID, existing[i][1])
     end
 
