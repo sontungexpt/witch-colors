@@ -550,7 +550,6 @@ function M.enable(bufnr)
         "BufWinEnter",
         "WinScrolled",
         "TabEnter",
-        "InsertLeave",
     }, {
         group = group,
         callback = function(args)
@@ -562,7 +561,6 @@ function M.enable(bufnr)
                 schedule_tab_windows()
             else
                 -- BufWinEnter: the current window has just displayed a buffer.
-                -- InsertLeave: the current window has just left insert mode.
                 schedule_window(api.nvim_get_current_win())
             end
         end,

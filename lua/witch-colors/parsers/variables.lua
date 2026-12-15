@@ -389,6 +389,22 @@ local function prefetch_imports(imports, base, seen)
     end
 end
 
+---@param vars witch-colors.parsers.variables.VarMap
+---@param var_name string
+---@return witch-colors.Color|string|nil
+local function get_var_value(vars, var_name)
+    local value = vars[var_name]
+
+    if value ~= nil then
+        return value
+    end
+
+    -- Allow CSS var(--name) to fall back to Sass $name.
+    local first, second = str_byte(var_name, 1), str_byte(var_name, 2)
+    if first == BYTE.HYPHEN and second == BYTE.HYPHEN then
+        return vars["$" .. str_sub(var_name, 3)]
+    end
+end
 
 ---Resolve a variable name in buffer scope, following Sass aliases.
 ---@param var_name string
@@ -413,13 +429,13 @@ local function resolve_var_declaration(var_name, bufnr)
     local seen
 
     while true do
-        local value = vars[var_name]
+        local value = get_var_value(vars, var_name)
 
         -- Search file and URL caches when missing from the buffer.
         if value == nil then
             for i = 1, #source_caches do
                 for _, entry in pairs(source_caches[i]) do
-                    value = entry.vars[var_name]
+                    value = get_var_value(entry.vars, var_name)
 
                     if value ~= nil then
                         break
