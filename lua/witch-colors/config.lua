@@ -14,14 +14,20 @@ local CSS_FILETYPES = {
     scss = true,
     sass = true,
     less = true,
+    stylus = true,
     html = true,
     vue = true,
     svelte = true,
     astro = true,
+    php = true,
 }
 
 local SCRIPT_FILETYPES = {
-    javascript = true, javascriptreact = true, typescript = true, typescriptreact = true,
+    javascript = true,
+    javascriptreact = true,
+    typescript = true,
+    typescriptreact = true,
+    mdx = true,
 }
 
 ---Enable for CSS-like filetypes.
@@ -48,6 +54,7 @@ local SGR_FILETYPES = {
     sh = true,
     bash = true,
     zsh = true,
+    fish = true,
 }
 
 local TEX_FILETYPES = {

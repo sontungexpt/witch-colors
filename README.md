@@ -91,56 +91,56 @@ require("witch-colors").setup({
 
     rgb = {
       path = "witch-colors.parsers.rgb",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 3,
     },
 
     hsl = {
       path = "witch-colors.parsers.hsl",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 4,
     },
 
     hsl_bare = {
       path = "witch-colors.parsers.hsl.bare",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php" },
       priority = 5,
     },
 
     hwb = {
       path = "witch-colors.parsers.hwb",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 5,
     },
     lab = {
       path = "witch-colors.parsers.lab",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 5,
     },
     lch = {
       path = "witch-colors.parsers.lch",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 5,
     },
     oklab = {
       path = "witch-colors.parsers.oklab",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 5,
     },
     oklch = {
       path = "witch-colors.parsers.oklch",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 5,
     },
     hsluv = {
       path = "witch-colors.parsers.hsluv",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 5,
     },
 
     css_named = {
       path = "witch-colors.parsers.css-named",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php" },
       priority = 6,
     },
 
@@ -152,13 +152,13 @@ require("witch-colors").setup({
 
     variables = {
       path = "witch-colors.parsers.variables",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 8,
     },
 
     sgr = {
       path = "witch-colors.parsers.sgr",
-      enabled = { "log", "text", "conf", "config", "sh", "bash", "zsh" },
+      enabled = { "log", "text", "conf", "config", "sh", "bash", "zsh", "fish" },
       priority = 7,
       config = {
         raw_c1 = false,    -- raw 0x9B CSI (can conflict with UTF-8 bytes)
@@ -170,7 +170,7 @@ require("witch-colors").setup({
 
     tailwind = {
       path = "witch-colors.parsers.tailwind",
-      enabled = { "css", "scss", "sass", "less", "html", "vue", "svelte", "astro", "javascript", "javascriptreact", "typescript", "typescriptreact" },
+      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
       priority = 10,
     },
   },
