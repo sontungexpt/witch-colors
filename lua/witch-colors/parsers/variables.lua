@@ -77,19 +77,6 @@ local function bump_version(n)
 	vars_version = vars_version + (n or 1)
 end
 
----Invalidate loaded buffers after async data updates.
----@return nil
-local function invalidate_all()
-	vim.schedule(function()
-		local wc = require("witch-colors")
-		for _, bufnr in ipairs(api.nvim_list_bufs()) do
-			if api.nvim_buf_is_loaded(bufnr) then
-				wc.invalidate(bufnr)
-			end
-		end
-	end)
-end
-
 ---Merge missing keys from src into dst.
 ---@param dst witch-colors.vars.Map
 ---@param src witch-colors.vars.Map
@@ -292,7 +279,7 @@ fetch_url_vars = function(url)
 		collect_vars_from_text(res.body, vars, {}, nil)
 		url_cache[url] = vars
 		bump_version()
-		invalidate_all()
+		util.invalidate_loaded_buffers()
 	end)
 end
 
@@ -329,7 +316,7 @@ load_file_vars = function(path, vars, seen)
 			if file_cache[path] then
 				file_cache[path] = nil
 				bump_version()
-				invalidate_all()
+				util.invalidate_loaded_buffers()
 			end
 			return
 		end
@@ -341,7 +328,7 @@ load_file_vars = function(path, vars, seen)
 		if not (old and old.mtime == (mt or mtime)) then
 			bump_version()
 		end
-		invalidate_all()
+		util.invalidate_loaded_buffers()
 	end, { single = true })
 end
 

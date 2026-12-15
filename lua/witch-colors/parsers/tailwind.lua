@@ -14,8 +14,8 @@
 ---   pattern -> string[]
 ---   resolve(parser, match, line, bufnr, row) -> mark|nil
 
-local api = vim.api
 local file = require("witch-colors.util.file")
+local shared = require("witch-colors.parsers.shared")
 local PALETTE = require("witch-colors.palette.tailwind")
 
 ---@class witch-colors.Parser.Tailwind : witch-colors.Parser
@@ -43,19 +43,6 @@ local CONFIG_NAMES = { "tailwind.config.json", "tailwind.config.lua" }
 
 ---@type { path: string|nil, mtime: number, palette: table<string, witch-colors.Color> }
 local config_cache = { path = nil, mtime = 0, palette = PALETTE }
-
----Invalidate loaded buffers after async config load.
----@return nil
-local function invalidate_all()
-	vim.schedule(function()
-		local wc = require("witch-colors")
-		for _, bufnr in ipairs(api.nvim_list_bufs()) do
-			if api.nvim_buf_is_loaded(bufnr) then
-				wc.invalidate(bufnr)
-			end
-		end
-	end)
-end
 
 ---Flatten Tailwind nested color objects into "name-shade" keys.
 ---@param src table
@@ -155,13 +142,13 @@ local function load_config_async(path, mt)
 		if not text or text == "" then
 			if config_cache.path == path then
 				config_cache.path, config_cache.mtime, config_cache.palette = path, actual_mt or mt, PALETTE
-				invalidate_all()
+				shared.invalidate_loaded_buffers()
 			end
 			return
 		end
 		local extra = parse_config_colors(path, text)
 		config_cache.path, config_cache.mtime, config_cache.palette = path, actual_mt or mt, merge_palette(extra)
-		invalidate_all()
+		shared.invalidate_loaded_buffers()
 	end, { single = true })
 end
 

@@ -1,3 +1,5 @@
+---@version JIT
+
 local to_rgb_marked = require("witch-colors.util.convert.common").to_rgb_marked
 local floor, min, max = math.floor, math.min, math.max
 

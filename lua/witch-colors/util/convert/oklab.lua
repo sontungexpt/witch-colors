@@ -1,3 +1,5 @@
+---@version JIT
+
 local common = require("witch-colors.util.convert.common")
 local to_rgb_marked = common.to_rgb_marked
 local linear_to_srgb = common.linear_to_srgb

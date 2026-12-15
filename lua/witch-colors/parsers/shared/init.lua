@@ -4,6 +4,7 @@
 --- - `BYTE`: common ASCII/byte constants
 --- - `is_space` / `skip_space`: CSS whitespace helpers
 --- - `create_buffer_scan()`: per-buffer changedtick-cached scan helper
+--- - `parse_number_token()` / `split_params()` / `parse_alpha()` / `color_mark()`
 
 local M = {}
 
@@ -59,9 +60,9 @@ M.BYTE = BYTE
 -- Byte helpers
 -- ============================================================================
 
---- Check whether a byte is CSS whitespace.
---- @param byte integer|nil
---- @return boolean
+---Check whether a byte is CSS whitespace.
+---@param byte integer|nil
+---@return boolean
 function M.is_space(byte)
 	return byte == BYTE.SPACE
 		or byte == BYTE.TAB
@@ -70,11 +71,11 @@ function M.is_space(byte)
 		or byte == BYTE.FF
 end
 
---- Skip CSS whitespace.
---- @param value string
---- @param pos integer
---- @return integer next_pos
---- @return boolean had_space
+---Skip CSS whitespace.
+---@param value string
+---@param pos integer
+---@return integer next_pos
+---@return boolean had_space
 function M.skip_space(value, pos)
 	local len = #value
 	local start = pos
@@ -94,8 +95,8 @@ do
 	---@type integer|nil
 	local cleanup_registered = nil
 
-	--- Create a cached per-buffer scan function (keyed by changedtick).
-	--- @return fun(bufnr: integer, build: fun(bufnr: integer): any): any
+	---Create a cached per-buffer scan function (keyed by changedtick).
+	---@return fun(bufnr: integer, build: fun(bufnr: integer): any): any
 	function M.create_buffer_scan()
 		---@type table<integer, { tick: integer, value: any }>
 		local scans = {}
@@ -127,11 +128,15 @@ do
 	end
 end
 
+-- ============================================================================
+-- Parse helpers
+-- ============================================================================
+
 ---Parse a number token, optionally with trailing `%`.
 ---@param tok string|nil
 ---@return number|nil value
 ---@return boolean is_percent
-local function parse_number_token(tok)
+function M.parse_number_token(tok)
 	if type(tok) ~= "string" then return nil, false end
 	local n = tok:match("^([%+%-]?%d*%.?%d+)%%$")
 	if n then return tonumber(n), true end
@@ -140,12 +145,10 @@ local function parse_number_token(tok)
 	return nil, false
 end
 
-M.parse_number_token = parse_number_token
-
 ---Split function params into tokens (space/comma/slash separated).
 ---@param body string
 ---@return string[]
-local function split_params(body)
+function M.split_params(body)
 	local t = {}
 	local n = 0
 	for x in body:gmatch("[^%s/(),]+") do
@@ -155,30 +158,39 @@ local function split_params(body)
 	return t
 end
 
-M.split_params = split_params
-
 ---Parse optional alpha token (number or percent).
 ---@param tok string|nil
 ---@return number|nil alpha
 ---@return boolean ok
-local function parse_alpha(tok)
+function M.parse_alpha(tok)
 	if tok == nil then return nil, true end
-	local a, ap = parse_number_token(tok)
+	local a, ap = M.parse_number_token(tok)
 	if not a then return nil, false end
 	return ap and (a / 100) or a, true
 end
-
-M.parse_alpha = parse_alpha
 
 ---Build a semantic color mark from a parser match.
 ---@param color witch-colors.Color|nil
 ---@param match witch-colors.PatternMatch
 ---@return witch-colors.SemanticColorMark|nil
-local function color_mark(color, match)
+function M.color_mark(color, match)
 	if not color then return nil end
 	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end
 
-M.color_mark = color_mark
+---Invalidate all loaded buffers (scheduled).
+---@return nil
+function M.invalidate_loaded_buffers()
+	vim.schedule(function()
+		local wc = require("witch-colors")
+		local bufs = vim.api.nvim_list_bufs()
+		for i = 1, #bufs do
+			local bufnr = bufs[i]
+			if vim.api.nvim_buf_is_loaded(bufnr) then
+				wc.invalidate(bufnr)
+			end
+		end
+	end)
+end
 
 return M

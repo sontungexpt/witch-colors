@@ -1,3 +1,5 @@
+---@version JIT
+
 local common = require("witch-colors.util.convert.common")
 local to_rgb_marked = common.to_rgb_marked
 local linear_to_srgb = common.linear_to_srgb
@@ -13,40 +15,38 @@ local m = {
 local kappa = 903.2962962
 local epsilon = 0.0088564516
 
----Get RGB gamut bounds for lightness L.
----@param L number
----@return table[]
-local function get_bounds(L)
-	local result = {}
-	local sub1 = ((L + 16) ^ 3) / 1560896
-	local sub2 = sub1 > epsilon and sub1 or (L / kappa)
-	for i = 1, 3 do
-		local m1, m2, m3 = m[i][1], m[i][2], m[i][3]
-		for t = 0, 1 do
-			local top1 = (284517 * m1 - 94839 * m3) * sub2
-			local top2 = (838422 * m3 + 769860 * m2 + 731718 * m1) * L * sub2 - 769860 * t * L
-			local bottom = (632260 * m3 - 126452 * m2) * sub2 + 126452 * t
-			result[#result + 1] = { slope = top1 / bottom, intercept = top2 / bottom }
-		end
-	end
-	return result
-end
-
----Maximum chroma for lightness/hue.
+---Maximum chroma for lightness/hue (no table allocations).
 ---@param L number
 ---@param h number
 ---@return number
 local function max_chroma_for_lh(L, h)
 	local hrad = h / 360 * pi * 2
-	local min_len = 1e9
-	local bounds = get_bounds(L)
 	local sin_h = sin(hrad)
 	local cos_h = cos(hrad)
-	for i = 1, #bounds do
-		local line = bounds[i]
-		local len = line.intercept / (sin_h - line.slope * cos_h)
+	local sub1 = ((L + 16) ^ 3) / 1560896
+	local sub2 = sub1 > epsilon and sub1 or (L / kappa)
+	local min_len = 1e9
+
+	for i = 1, 3 do
+		local row = m[i]
+		local m1, m2, m3 = row[1], row[2], row[3]
+		local top1 = (284517 * m1 - 94839 * m3) * sub2
+		local top2_base = (838422 * m3 + 769860 * m2 + 731718 * m1) * L * sub2
+		local bottom_base = (632260 * m3 - 126452 * m2) * sub2
+
+		-- t = 0
+		local slope = top1 / bottom_base
+		local intercept = top2_base / bottom_base
+		local len = intercept / (sin_h - slope * cos_h)
+		if len >= 0 and len < min_len then min_len = len end
+
+		-- t = 1
+		slope = top1 / (bottom_base + 126452)
+		intercept = (top2_base - 769860 * L) / (bottom_base + 126452)
+		len = intercept / (sin_h - slope * cos_h)
 		if len >= 0 and len < min_len then min_len = len end
 	end
+
 	return min_len
 end
 

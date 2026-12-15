@@ -14,6 +14,8 @@
 ---   pattern -> string[]
 ---   resolve(parser, match, line, bufnr, row) -> mark|nil
 
+---@version JIT
+
 local str_match = string.match
 local str_gmatch = string.gmatch
 local str_lower = string.lower
@@ -120,7 +122,7 @@ local function parse_xcolor(value)
 		r, g, b = mix_rgb(r, g, b, nr, ng, nb, pct)
 	end
 
-	return r * 0x10000 + g * 0x100 + b
+	return rgb_conv.rgb_to_marked(r, g, b)
 end
 
 M.parse_color = parse_xcolor
