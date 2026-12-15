@@ -55,7 +55,11 @@ local function read_config(parser)
 	local cfg = {}
 	for k, default in pairs(DEFAULT_CONFIG) do
 		local v = user[k]
-		cfg[k] = (type(v) == "boolean") and v or default
+		if type(v) == "boolean" then
+			cfg[k] = v
+		else
+			cfg[k] = default
+		end
 	end
 	return cfg
 end
@@ -865,11 +869,6 @@ return {
 		return PATTERNS
 	end,
 
-	---@param parser witch-colors.Parser
-	---@param match witch-colors.PatternMatch
-	---@param _bufnr integer
-	---@param _row integer
-	---@return witch-colors.SemanticColorMark|nil
 	resolve = function(parser, match, _line, _bufnr, _row)
 		local value = match.value
 		local len = #value

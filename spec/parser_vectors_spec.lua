@@ -1,174 +1,25 @@
--- Data-driven parser tests generated from ../data/parser_vectors.md.
+-- Data-driven parser tests generated from spec/data/parser_vectors.*.
 --
 -- Run from the repository root:
 --   busted --config-file=spec/busted.lua spec/
 
-local context_lines = {}
-local BUFNR = 1
-
--- Provide the small part of the Neovim API used by parser vectors.
--- Busted loads specs in its own environment, so publish the stub through _G.
-local vim = _G.vim or {}
-_G.vim = vim
-vim.b = vim.b or {}
-vim.bo = vim.bo or setmetatable({}, {
-    __index = function()
-        return {}
-    end,
-})
-
-vim.islist = vim.islist or function(value)
-    if type(value) ~= "table" then
-        return false
-    end
-
-    local count = 0
-
-    for key in pairs(value) do
-        if type(key) ~= "number" or key % 1 ~= 0 or key < 1 then
-            return false
-        end
-
-        count = count + 1
-    end
-
-    return count == #value
-end
-
-vim.list_contains = vim.list_contains or function(list, value)
-    for i = 1, #list do
-        if list[i] == value then
-            return true
-        end
-    end
-
-    return false
-end
-
-vim.api = vim.api or {}
-
-vim.api.nvim_list_bufs = function()
-    if #context_lines == 0 then
-        return {}
-    end
-
-    return { BUFNR }
-end
-
-vim.api.nvim_buf_is_valid = function()
-    return true
-end
-
-vim.api.nvim_buf_is_loaded = function()
-    return true
-end
-
-vim.api.nvim_buf_get_name = function()
-    return ""
-end
-
-vim.api.nvim_buf_get_lines = function()
-    local lines = {}
-
-    for i = 1, #context_lines do
-        lines[i] = context_lines[i]
-    end
-
-    return lines
-end
-
-vim.api.nvim_get_option_value = function(name)
-    if name == "filetype" then
-        return ""
-    end
-    return nil
-end
-
-vim.uv = vim.uv or {
-    fs_stat = function() return nil end,
-    fs_open = function() return nil end,
-    fs_fstat = function() return nil end,
-    fs_read = function() return nil end,
-    fs_close = function() return true end,
-}
-vim.fs = vim.fs or {
-    normalize = function(path) return path end,
-    dirname = function(path) return path:match("^(.*)/") or "." end,
-}
-
-local function set_context(text)
-    context_lines = {}
-
-    if text == "" then
-        return
-    end
-
-    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-        context_lines[#context_lines + 1] = line
-    end
-end
-
--- Busted may run under a Lua build without luabitop. Converters only need a
--- few integer operations on positive numbers, so provide a small fallback.
-if not _G.bit then
-    local function band(a, b)
-        local result = 0
-        local power = 1
-
-        while a > 0 and b > 0 do
-            if a % 2 == 1 and b % 2 == 1 then
-                result = result + power
-            end
-
-            a = math.floor(a / 2)
-            b = math.floor(b / 2)
-            power = power * 2
-        end
-
-        return result
-    end
-
-    local function bor(a, b)
-        local result = 0
-        local power = 1
-
-        while a > 0 or b > 0 do
-            if a % 2 == 1 or b % 2 == 1 then
-                result = result + power
-            end
-
-            a = math.floor(a / 2)
-            b = math.floor(b / 2)
-            power = power * 2
-        end
-
-        return result
-    end
-
-    _G.bit = {
-        band = band,
-        bor = bor,
-        rshift = function(a, n)
-            return math.floor(a / 2 ^ n)
-        end,
-        lshift = function(a, n)
-            return a * 2 ^ n
-        end,
-        tohex = function(value, digits)
-            if digits < 0 then
-                return string.format("%0" .. -digits .. "X", value)
-            end
-
-            return string.format("%0" .. digits .. "X", value)
-        end,
-    }
-end
-
-package.preload["bit"] = function()
-    return _G.bit
-end
+local helpers = require("helpers")
+local stub = helpers.install_vim_stub()
+helpers.install_bit_stub()
 
 local config = require("witch-colors.config")
+
+local BUFNR = 1
+
+local function set_context(text)
+	local lines = {}
+	if text ~= "" then
+		for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+			lines[#lines + 1] = line
+		end
+	end
+	stub.set_lines(lines)
+end
 
 local PARSER_ORDER = {
     "hex",
@@ -385,6 +236,8 @@ local function parse_offset(text)
     return value
 end
 
+describe("parser vectors", function()
+
 local function open_vectors()
     local source = debug.getinfo(1, "S").source
     local directory = ""
@@ -395,12 +248,10 @@ local function open_vectors()
     end
 
     local candidates = {
-        "spec/data/parser_vectors.md",
-        directory .. "../data/parser_vectors.md",
-        "data/parser_vectors.md",
         "spec/data/parser_vectors.txt",
-        directory .. "../data/parser_vectors.txt",
-        "data/parser_vectors.txt",
+        "spec/data/parser_vectors.md",
+        directory .. "data/parser_vectors.txt",
+        directory .. "data/parser_vectors.md",
     }
 
     for _, candidate in ipairs(candidates) do
@@ -639,3 +490,4 @@ for _, parser_id in ipairs(PARSER_ORDER) do
         assert.is_true(#patterns > 0, parser_id .. ": pattern must not be empty")
     end)
 end
+end)
