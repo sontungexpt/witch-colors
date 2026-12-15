@@ -222,6 +222,11 @@ require("witch-colors").setup({
 })
 ```
 
+## Parser or provider?
+
+- Use a **parser** when the color is written in the buffer text (hex/rgb/tokens/classes/etc.).
+- Use a **provider** when colors come from an external/async source (LSP, CLI, cache, network, computed data).
+
 ## Custom parsers
 
 A parser is a plain Lua table. Add it under a key in `parsers`:
@@ -297,7 +302,7 @@ end
 
 ## Custom providers
 
-Use a provider when colors come from an external source (LSP, cache, generated data), not plain text matching.
+Use a provider when colors come from an external/async source (LSP, CLI, cache, generated data), not plain text matching.
 
 ```lua
 require("witch-colors").setup({
@@ -341,6 +346,7 @@ Notes:
 - `provide()` is called for visible rows.
 - Keep your own cache in the provider.
 - If your data updates asynchronously, call `require("witch-colors").invalidate(bufnr)` (or a range) after updating cache.
+- The plugin loads lazily. If you register autocmds in `attach()`, they may miss an event that already happened (for example the current buffer was opened before attach). In that case, do an initial fetch/update in `attach()` yourself, then call `require("witch-colors").invalidate(bufnr)` to make lifecycle call `provide()` again. (`invalidate()` does not update your cache/data.)
 
 ## Completion integration
 
