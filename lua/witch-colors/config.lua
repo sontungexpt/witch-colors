@@ -33,6 +33,14 @@ local JS_TS_FILETYPES = {
     mdx = true,
 }
 
+--- Check if a filetype is a CSS preprocessor filetype.
+---@param _ integer
+---@param filetype string
+---@return boolean
+local function css_preprocessor_enabled(_, filetype)
+  return CSS_PREPROCESSOR_FILETYPES[filetype] == true
+end
+
 ---Enable for CSS-like filetypes.
 ---@param _ integer
 ---@param filetype string
@@ -154,7 +162,7 @@ local config = {
 
         mix = {
             path = "witch-colors.parsers.mix",
-            enabled = CSS_PREPROCESSOR_FILETYPES,
+            enabled = css_preprocessor_enabled,
             priority = 6,
         },
 
