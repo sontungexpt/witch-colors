@@ -9,7 +9,6 @@
 ---   parse_color(value) -> color|nil
 
 local str_match = string.match
-local tonumber = tonumber
 local shared = require("witch-colors.parsers.shared")
 local hwb_to_marked = require("witch-colors.util.convert.hwb").hwb_to_marked
 
@@ -24,12 +23,12 @@ function M.parse_color(value)
 	local body = str_match(value, "^[hH][wW][bB]%((.+)%)$")
 	if not body then return nil end
 
-	local t = shared.split_params(body)
+	local t = vim.split(body, "[%s/(),]+", { trimempty = true })
 	if #t < 3 then return nil end
 
-	local h = tonumber((t[1]:match("^([%+%-]?%d*%.?%d+)")))
-	local w = shared.parse_number_token(t[2])
-	local b = shared.parse_number_token(t[3])
+	local h = shared.parse_number(t[1])
+	local w = shared.parse_number(t[2])
+	local b = shared.parse_number(t[3])
 	if not h or not w or not b then return nil end
 
 	local alpha, ok = shared.parse_alpha(t[4])
@@ -39,7 +38,9 @@ end
 
 ---Resolve an HWB match.
 function M.resolve(_, match)
-	return shared.color_mark(M.parse_color(match.value), match)
+	local color = M.parse_color(match.value)
+	if not color then return nil end
+	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end
 
 return M

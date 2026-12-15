@@ -6,9 +6,13 @@
   --name: rebeccapurple;
   --hsl-bare: 210 50% 40%;
   --hsl-bare-alpha: 210 50% 40% / 50%;
+  --test: #ffffff;
+  --test1: #000000;
 }
 
 .card {
+  test: var(--test1);
+  fill: var(--test);
   color: #fff; /* short hex (enable hex.config.short) */
   background: #112233;
   border-color: #112233aa;

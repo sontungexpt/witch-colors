@@ -2,9 +2,9 @@
 ---
 --- Provides:
 --- - `BYTE`: common ASCII/byte constants
---- - `is_space` / `skip_space`: CSS whitespace helpers
+--- - `is_space` / `is_alpha` / `skip_space`: CSS whitespace helpers
 --- - `create_buffer_scan()`: per-buffer changedtick-cached scan helper
---- - `parse_number_token()` / `split_params()` / `parse_alpha()` / `color_mark()`
+--- - `parse_number()` / `parse_alpha()`
 
 local M = {}
 
@@ -21,6 +21,7 @@ local BYTE = {
 
 	DOUBLE_QUOTE = 34,
 	HASH = 35,
+	DOLLAR = 36,
 	PERCENT = 37,
 	SINGLE_QUOTE = 39,
 	OPEN_ROUND = 40,
@@ -71,6 +72,13 @@ function M.is_space(byte)
 		or byte == BYTE.FF
 end
 
+---Check whether a byte is an ASCII alphabetic character.
+---@param byte integer|nil
+---@return boolean
+function M.is_alpha(byte)
+	return byte ~= nil and ((byte >= BYTE.UPPER_A and byte <= BYTE.UPPER_Z) or (byte >= BYTE.LOWER_A and byte <= BYTE.LOWER_Z))
+end
+
 ---Skip CSS whitespace.
 ---@param value string
 ---@param pos integer
@@ -96,7 +104,12 @@ do
 	local cleanup_registered = nil
 
 	---Create a cached per-buffer scan function (keyed by changedtick).
-	---@return fun(bufnr: integer, build: fun(bufnr: integer): any): any
+	---
+	---The optional `is_valid` callback is checked on cache hits (same tick) to
+	---support external invalidation (e.g. dependency/file state changed).
+	---
+	---@generic R
+	---@return fun(bufnr: integer, build: fun(bufnr: integer): R, is_valid: nil|fun(value: R): nil|boolean): R
 	function M.create_buffer_scan()
 		---@type table<integer, { tick: integer, value: any }>
 		local scans = {}
@@ -114,10 +127,10 @@ do
 			})
 		end
 
-		return function(bufnr, build)
+		return function(bufnr, build, is_valid)
 			local tick = vim.api.nvim_buf_get_changedtick(bufnr)
 			local cached = scans[bufnr]
-			if cached and cached.tick == tick then
+			if cached and cached.tick == tick and (is_valid == nil or is_valid(cached.value)) then
 				return cached.value
 			end
 
@@ -132,50 +145,30 @@ end
 -- Parse helpers
 -- ============================================================================
 
----Parse a number token, optionally with trailing `%`.
+---Parse a numeric token (integer/decimal, optional sign), with optional trailing `%`.
+---Examples: "10" -> (10, false), "50%" -> (50, true), "-.5" -> (-0.5, false)
 ---@param tok string|nil
----@return number|nil value
----@return boolean is_percent
-function M.parse_number_token(tok)
+---@return number|nil value Parsed number, or nil if invalid
+---@return boolean is_percent True when token ended with `%`
+function M.parse_number(tok)
 	if type(tok) ~= "string" then return nil, false end
-	local n = tok:match("^([%+%-]?%d*%.?%d+)%%$")
-	if n then return tonumber(n), true end
-	n = tok:match("^([%+%-]?%d*%.?%d+)$")
-	if n then return tonumber(n), false end
-	return nil, false
+	local n, pct = tok:match("^([%+%-]?%d*%.?%d+)(%%?)$")
+	if not n then return nil, false end
+	return tonumber(n), pct == "%"
 end
 
----Split function params into tokens (space/comma/slash separated).
----@param body string
----@return string[]
-function M.split_params(body)
-	local t = {}
-	local n = 0
-	for x in body:gmatch("[^%s/(),]+") do
-		n = n + 1
-		t[n] = x
-	end
-	return t
-end
 
----Parse optional alpha token (number or percent).
+---Parse an optional alpha/opacity token.
+---Missing token is valid (returns nil, true). Percent is normalized to 0..1.
+---Examples: nil -> (nil, true), "0.5" -> (0.5, true), "50%" -> (0.5, true)
 ---@param tok string|nil
----@return number|nil alpha
----@return boolean ok
+---@return number|nil alpha Normalized alpha (0..1 for %), or nil if omitted/invalid
+---@return boolean ok True when token is missing or a valid number/percent
 function M.parse_alpha(tok)
 	if tok == nil then return nil, true end
-	local a, ap = M.parse_number_token(tok)
+	local a, ap = M.parse_number(tok)
 	if not a then return nil, false end
 	return ap and (a / 100) or a, true
-end
-
----Build a semantic color mark from a parser match.
----@param color witch-colors.Color|nil
----@param match witch-colors.PatternMatch
----@return witch-colors.SemanticColorMark|nil
-function M.color_mark(color, match)
-	if not color then return nil end
-	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end
 
 ---Invalidate visible (window-displayed) buffers (scheduled).

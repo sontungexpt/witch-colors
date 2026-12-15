@@ -1,202 +1,289 @@
 --- Tailwind color class parser.
 ---
 --- Supported formats:
----   bg-red-500  text-sky-300  border-emerald-400  ring-offset-slate-900
+---   bg-red-500
+---   text-sky-300
+---   border-emerald-400
+---   ring-offset-slate-900
 ---
 --- Notes:
---- - Uses builtin Tailwind palette by default.
---- - Auto-discovers project config (cwd): tailwind.config.json / tailwind.config.lua
----   and merges `theme.colors` / `theme.extend.colors` (Tailwind shape).
---- - Config file is loaded asynchronously (mtime-cached, stale-while-revalidate).
---- - JS/TS tailwind.config.* files are not executable in Lua runtime.
----
---- Exports:
----   pattern -> string[]
----   resolve(parser, match, line, bufnr, row) -> mark|nil
+--- - Uses builtin Tailwind palette as fallback.
+--- - Discovers tailwind.config.json / tailwind.config.lua from the buffer directory.
+--- - Reads theme.colors and theme.extend.colors.
+--- - Does not execute JavaScript or TypeScript configs.
+--- - Lua configs are executed and should only be used when trusted.
+
+local api = vim.api
+local uv = vim.uv
+local fs = vim.fs
+
+local str_sub = string.sub
+local tbl_type = type
+local tbl_pairs = pairs
 
 local file = require("witch-colors.util.file")
 local shared = require("witch-colors.parsers.shared")
 local PALETTE = require("witch-colors.palette.tailwind")
 
----@class witch-colors.Parser.Tailwind : witch-colors.Parser
 local M = {}
 
--- -----------------------------------------------------------------------------
--- Match config
--- -----------------------------------------------------------------------------
-
 local PREFIXES = {
-	["ring-offset"] = true,
-	placeholder = true, decoration = true, divide = true, outline = true,
-	accent = true, caret = true, shadow = true, stroke = true, border = true,
-	ring = true, fill = true, from = true, via = true, to = true, bg = true, text = true,
+    ["ring-offset"] = true,
+    placeholder = true,
+    decoration = true,
+    divide = true,
+    outline = true,
+    accent = true,
+    caret = true,
+    shadow = true,
+    stroke = true,
+    border = true,
+    ring = true,
+    fill = true,
+    from = true,
+    via = true,
+    to = true,
+    bg = true,
+    text = true,
 }
 
--- Captures: (prefix)(rest)
-M.pattern = { "%f[%w]([%a]+)%-([%a][%w%-]*)%f[^%w%-]" }
+M.pattern = {
+    "%f[%w]([%a]+)%-([%a][%w%-]*)%f[^%w%-]",
+}
 
--- -----------------------------------------------------------------------------
--- Config loading (Tailwind colors)
--- -----------------------------------------------------------------------------
+local CONFIG_NAMES = {
+    "tailwind.config.json",
+    "tailwind.config.lua",
+}
 
-local CONFIG_NAMES = { "tailwind.config.json", "tailwind.config.lua" }
+local ROOT_MARKERS = {
+    ".git",
+    "tailwind.config.json",
+    "tailwind.config.lua",
+}
 
----@type { path: string|nil, mtime: number, palette: table<string, witch-colors.Color> }
-local config_cache = { path = nil, mtime = 0, palette = PALETTE }
+local PARSER_TAG = "witch-colors.parsers.tailwind"
 
----Flatten Tailwind nested color objects into "name-shade" keys.
----@param src table
----@param prefix string|nil
----@param out table<string, witch-colors.Color>
----@return nil
-local function flatten_colors(src, prefix, out)
-	for k, v in pairs(src) do
-		local name = tostring(k)
-		local key = (name ~= "DEFAULT" and name ~= "default")
-			and (prefix and (prefix .. "-" .. name) or name)
-			or prefix
+---@type table<string, table<string, string>>
+local config_palette_cache = file.register_derived({})
 
-		if type(v) == "table" then
-			local def = v.DEFAULT or v.default
-			if (type(def) == "string" or type(def) == "number") and key then
-				out[key] = def
-			end
-			flatten_colors(v, key, out)
-		elseif (type(v) == "string" or type(v) == "number") and key then
-			out[key] = v
-		end
-	end
+---@type table<integer, { dir: string, path: string|false }>
+local buffer_config_cache = {}
+
+local group = api.nvim_create_augroup("witch-colors.parsers.tailwind", {
+    clear = true,
+})
+
+api.nvim_create_autocmd("BufWipeout", {
+    group = group,
+    callback = function(args)
+        buffer_config_cache[args.buf] = nil
+    end,
+})
+
+---Find the nearest Tailwind config, stopping at the nearest project root.
+---@param dir string
+---@return string|nil
+local function find_config_path(dir)
+    local root = fs.root(dir, ROOT_MARKERS) or dir
+
+    local paths = fs.find(CONFIG_NAMES, {
+        path = dir,
+        upward = true,
+        type = "file",
+        limit = 2,
+        stop = root,
+    })
+
+    local first = paths[1]
+    if not first then
+        return nil
+    end
+
+    local second = paths[2]
+    if second and fs.dirname(first) == fs.dirname(second) then
+        local json_path = fs.joinpath(fs.dirname(first), CONFIG_NAMES[1])
+
+        if second == json_path then
+            return second
+        end
+    end
+
+    return first
 end
 
----Normalize a Tailwind config table into a flat color map.
----@param data table
----@return table<string, witch-colors.Color>
-local function normalize_palette(data)
-	local out = {}
-	local theme = type(data.theme) == "table" and data.theme or nil
-	local colors = theme and theme.colors or nil
-	local extend = theme and type(theme.extend) == "table" and theme.extend.colors or nil
+---Get the config path associated with a buffer.
+---@param bufnr integer
+---@return string|nil
+local function get_config_path(bufnr)
+    local name = api.nvim_buf_get_name(bufnr)
+    local dir = name ~= "" and fs.dirname(name) or uv.cwd() or "."
 
-	if type(colors) == "table" then flatten_colors(colors, nil, out) end
-	if type(extend) == "table" then flatten_colors(extend, nil, out) end
-	if type(colors) ~= "table" and type(extend) ~= "table" then
-		flatten_colors(data, nil, out)
-	end
-	return out
+    local cached = buffer_config_cache[bufnr]
+    if cached and cached.dir == dir then
+        return cached.path or nil
+    end
+
+    local path = find_config_path(dir)
+
+    buffer_config_cache[bufnr] = {
+        dir = dir,
+        path = path or false,
+    }
+
+    return path
 end
 
----Parse Tailwind config content into flat color map.
+---Flatten nested Tailwind color definitions.
+---
+---Example:
+---   { slate = { 500 = "#64748b" } }
+---becomes:
+---   { ["slate-500"] = "#64748b" }
+---
+---A DEFAULT/default entry maps to its parent key.
+---@param source table
+---@param prefix string?
+---@param result table<string, string>
+local function flatten_colors(source, prefix, result)
+    for name, value in tbl_pairs(source) do
+        local key = prefix and (prefix .. "-" .. tostring(name)) or tostring(name)
+
+        if tbl_type(value) == "table" then
+            flatten_colors(value, key, result)
+        elseif tbl_type(value) == "string" or tbl_type(value) == "number" then
+            if name == "DEFAULT" or name == "default" then
+                result[prefix or ""] = tostring(value)
+            else
+                result[key] = tostring(value)
+            end
+        end
+    end
+end
+
+---Normalize the colors section of a Tailwind config.
+---@param config table
+---@return table<string, string>
+local function normalize_palette(config)
+    local theme = config.theme
+    if tbl_type(theme) ~= "table" then
+        theme = nil
+    end
+
+    local colors = theme and theme.colors
+    local extend = theme and theme.extend
+    local extend_colors = tbl_type(extend) == "table" and extend.colors or nil
+
+    local result = {}
+
+    if tbl_type(colors) == "table" then
+        flatten_colors(colors, nil, result)
+    end
+
+    if tbl_type(extend_colors) == "table" then
+        flatten_colors(extend_colors, nil, result)
+    end
+
+    if colors == nil and extend_colors == nil then
+        flatten_colors(config, nil, result)
+    end
+
+    return result
+end
+
+---Parse color definitions from a Tailwind config file.
 ---@param path string
----@param text string
----@return table<string, witch-colors.Color>|nil
-local function parse_config_colors(path, text)
-	local data
-	if path:sub(-4) == ".lua" then
-		local chunk = load(text, "@" .. path)
-		if chunk then
-			local ok, res = pcall(chunk)
-			if ok and type(res) == "table" then data = res end
-		end
-	else
-		local ok, res = pcall(vim.json.decode, text)
-		if ok and type(res) == "table" then data = res end
-	end
-	return data and normalize_palette(data) or nil
+---@param content string
+---@return table<string, string>|nil
+local function parse_config_colors(path, content)
+    local config
+
+    if str_sub(path, -5) == ".json" then
+        config = vim.json.decode(content)
+    elseif str_sub(path, -4) == ".lua" then
+        local chunk = load(content, "@" .. path, "t", {})
+        if not chunk then
+            return nil
+        end
+
+        local ok
+        ok, config = pcall(chunk)
+
+        if not ok then
+            return nil
+        end
+    end
+
+    if tbl_type(config) ~= "table" then
+        return nil
+    end
+
+    return normalize_palette(config)
 end
 
----Find first existing parseable Tailwind config in cwd.
----@return string|nil path
----@return number mtime
-local function find_config()
-	local cwd = (vim.uv or vim.loop).cwd() or "."
-	-- fast path: cached config still exists
-	if config_cache.path then
-		local mt = file.mtime(config_cache.path)
-		if mt > 0 then return config_cache.path, mt end
-	end
-	for i = 1, #CONFIG_NAMES do
-		local path = vim.fs.normalize(cwd .. "/" .. CONFIG_NAMES[i])
-		local mt = file.mtime(path)
-		if mt > 0 then return path, mt end
-	end
-	return nil, 0
+---Get the parsed custom palette associated with a buffer.
+---@param bufnr integer
+---@return table<string, string>|nil
+local function get_config_palette(bufnr)
+    local path = get_config_path(bufnr)
+    if not path then
+        return nil
+    end
+
+    local cached = config_palette_cache[path]
+    if cached ~= nil then
+        return cached
+    end
+
+    file.read_async(path, function(err, content)
+        if err or tbl_type(content) ~= "string" then return end
+        if config_palette_cache[path] ~= nil then return end
+        config_palette_cache[path] = parse_config_colors(path, content) or {}
+        shared.invalidate_loaded_buffers()
+    end, { single = PARSER_TAG })
+
+    -- read_async may invoke the callback immediately on a cache hit.
+    return config_palette_cache[path]
 end
 
----Build merged palette (builtin + extra).
----@param extra table<string, witch-colors.Color>|nil
----@return table<string, witch-colors.Color>
-local function merge_palette(extra)
-	if not extra then return PALETTE end
-	local palette = {}
-	for k, v in pairs(PALETTE) do palette[k] = v end
-	for k, v in pairs(extra) do palette[k] = v end
-	return palette
-end
+---Resolve a Tailwind color class.
+---@param _ witch-colors.ParserSpec
+---@param match witch-colors.PatternMatch
+---@param _line string
+---@param bufnr integer
+---@return witch-colors.SemanticColorMark|nil
+function M.resolve(_, match, _, bufnr)
+    local captures = match.captures
+    local prefix = captures[1]
+    local key = captures[2]
 
----Load config colors asynchronously and refresh cache.
----@param path string
----@param mt number
----@return nil
-local function load_config_async(path, mt)
-	file.read_async(path, function(text, actual_mt)
-		if not text or text == "" then
-			if config_cache.path == path then
-				config_cache.path, config_cache.mtime, config_cache.palette = path, actual_mt or mt, PALETTE
-				shared.invalidate_loaded_buffers()
-			end
-			return
-		end
-		local extra = parse_config_colors(path, text)
-		config_cache.path, config_cache.mtime, config_cache.palette = path, actual_mt or mt, merge_palette(extra)
-		shared.invalidate_loaded_buffers()
-	end, { single = true })
-end
+    --- @cast key string
+    if prefix == "ring" and str_sub(key, 1, 7) == "offset-" then
+        prefix = "ring-offset"
+        key = str_sub(key, 8)
+    end
 
----Get active palette (builtin + project config colors, cached).
----@return table<string, witch-colors.Color>
-local function get_palette()
-	local path, mt = find_config()
-	if not path then
-		if config_cache.path ~= nil then
-			config_cache.path, config_cache.mtime, config_cache.palette = nil, 0, PALETTE
-		end
-		return PALETTE
-	end
+    if not PREFIXES[prefix] then
+        return nil
+    end
 
-	if config_cache.path == path and config_cache.mtime == mt then
-		return config_cache.palette
-	end
+    local palette = get_config_palette(bufnr)
+    local color = palette and palette[key]
 
-	load_config_async(path, mt)
-	if config_cache.path == path then
-		return config_cache.palette -- stale-while-revalidate
-	end
-	return PALETTE
-end
+    if not color then
+        local builtin = PALETTE[prefix]
+        color = builtin and builtin[key]
+    end
 
--- -----------------------------------------------------------------------------
--- Parser API
--- -----------------------------------------------------------------------------
+    if not color then
+        return nil
+    end
 
----Resolve a Tailwind class token to a palette color.
-function M.resolve(_, match)
-	local captures = match.captures
-	local prefix = captures and captures[1]
-	local key = captures and captures[2]
-	if not prefix or not key then
-		prefix, key = (match.value or ""):match("^([%a]+)%-([%a][%w%-]*)$")
-		if not prefix or not key then return nil end
-	end
-
-	if prefix == "ring" and key:sub(1, 7) == "offset-" then
-		prefix = "ring-offset"
-		key = key:sub(8)
-	end
-	if not PREFIXES[prefix] then return nil end
-
-	local color = get_palette()[key]
-	if not color then return nil end
-	return { color = color, col_start = match.col_start, col_end = match.col_end }
+    return {
+        color = color,
+        col_start = match.col_start,
+        col_end = match.col_end,
+    }
 end
 
 return M

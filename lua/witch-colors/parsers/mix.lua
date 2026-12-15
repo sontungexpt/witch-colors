@@ -40,87 +40,60 @@ local color_parsers = {
 
 local rgba_out = { 0, 0, 0, 255 }
 
----Split top-level function args by commas.
+---Split top-level mix() arguments by commas (ignores commas inside nested parens).
+---Example: "rgb(255, 0, 0) 30%, #00f 70%" -> { "rgb(255, 0, 0) 30%", "#00f 70%" }
 ---@param body string
----@return string[]|nil
+---@return string[]|nil args Nil when parentheses are unbalanced
 local function split_args(body)
-	local args = {}
-	local n = 0
-	local depth = 0
-	local start = 1
-	local len = #body
+	local groups = {}
+	local safe = body:gsub("%b()", function(g)
+		groups[#groups + 1] = g
+		return "\0" .. #groups .. "\0"
+	end)
+	if safe:find("[()]") then return nil end
 
-	for i = 1, len do
-		local b = body:byte(i)
-		if b == 40 then -- (
-			depth = depth + 1
-		elseif b == 41 then -- )
-			depth = depth - 1
-			if depth < 0 then return nil end
-		elseif b == 44 and depth == 0 then -- ,
-			n = n + 1
-			args[n] = vim.trim(body:sub(start, i - 1))
-			start = i + 1
-		end
-	end
-
-	if depth ~= 0 then return nil end
-	n = n + 1
-	args[n] = vim.trim(body:sub(start))
-	return args
+	return vim.tbl_map(function(part)
+		return vim.trim((part:gsub("%z(%d+)%z", function(k)
+			return groups[tonumber(k)]
+		end)))
+	end, vim.split(safe, ",", { plain = true }))
 end
 
 ---Parse any supported color value to RGBA.
 ---@param value string
----@return integer? r
----@return integer? g
----@return integer? b
----@return integer? a
+---@return integer? r, integer? g, integer? b, integer? a
 local function parse_color_rgba(value)
 	if type(value) ~= "string" or value == "" then return nil end
 	value = vim.trim(value)
+	if value == "" then return nil end
 
 	for i = 1, #color_parsers do
 		local parser = color_parsers[i]
-		local parse_color = parser.parse_color
 		local color
-		if parse_color then
-			color = parse_color(value)
+
+		if parser.parse_color then
+			color = parser.parse_color(value)
 		elseif parser.parse then
-			-- css-named exposes parse() (line scan), not parse_color(); handle simple whole-token case.
+			-- css-named exposes parse(), not parse_color(): accept only a whole-token match.
 			local marks = parser.parse(parser, value)
-			if marks and marks[1] and marks[1].col_start == 0 and marks[1].col_end == #value then
-				color = marks[1].color
+			local m = marks and marks[1]
+			if m and m.col_start == 0 and m.col_end == #value then
+				color = m.color
 			end
 		end
 
 		if color ~= nil then
-			local t = type(color)
 			local rgba
-			if t == "number" then
+			if type(color) == "number" then
 				rgba = rgb_conv.marked_to_rgba(color, rgba_out)
-			elseif t == "string" then
-				local hex = color:gsub("^#", "")
-				if #hex == 3 or #hex == 4 then
-					local r = tonumber(hex:sub(1,1),16)
-					local g = tonumber(hex:sub(2,2),16)
-					local b = tonumber(hex:sub(3,3),16)
-					local a = #hex == 4 and tonumber(hex:sub(4,4),16) or 15
-					if r and g and b and a then
-						rgba_out[1], rgba_out[2], rgba_out[3], rgba_out[4] = r*17, g*17, b*17, a*17
-						rgba = rgba_out
-					end
-				else
-					rgba = rgb_conv.hex_to_rgba(color, rgba_out)
-				end
+			elseif type(color) == "string" then
+				rgba = rgb_conv.hex_to_rgba(color, rgba_out)
 			end
 			if rgba then
 				return rgba[1], rgba[2], rgba[3], rgba[4]
 			end
 		end
 	end
-
-	return nil
 end
 
 ---Parse weight percent (default 50).
@@ -128,7 +101,7 @@ end
 ---@return number|nil
 local function parse_weight(value)
 	if value == nil or value == "" then return 50 end
-	local n = shared.parse_number_token(value)
+	local n = shared.parse_number(value)
 	if not n then return nil end
 	if n < 0 then n = 0 elseif n > 100 then n = 100 end
 	return n
@@ -163,7 +136,9 @@ end
 
 ---Resolve a mix() match.
 function M.resolve(_, match)
-	return shared.color_mark(M.parse_color(match.value), match)
+	local color = M.parse_color(match.value)
+	if not color then return nil end
+	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end
 
 return M

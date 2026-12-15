@@ -75,9 +75,9 @@ local function format_hex8(r, g, b, a)
     return "#" .. bit_tohex(r * B24 + g * B16 + b * B8 + a, HEX8)
 end
 
----Validate `#RRGGBB` / `#RRGGBBAA` (`#` optional) without allocating.
+---Validate `#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` (`#` optional) without allocating.
 ---@param hex any
----@return integer|nil digits  `6` or `8` (excluding `#`); `nil` if invalid.
+---@return integer|nil digits  `3`, `4`, `6`, or `8` (excluding `#`); `nil` if invalid.
 ---@return integer|nil init    `1`, or `2` when `hex` starts with `#`.
 local function scan_hex(hex)
     if type(hex) ~= "string" then
@@ -92,17 +92,20 @@ local function scan_hex(hex)
         len = len - 1
     end
 
-    if (len ~= 6 and len ~= 8) or str_find(hex, "[^%x]", init) then
+    if (len ~= 3 and len ~= 4 and len ~= 6 and len ~= 8)
+        or str_find(hex, "[^%x]", init)
+    then
         return nil, nil
     end
 
     return len, init
 end
 
----Parse `#RRGGBB` / `#RRGGBBAA` (`#` optional) into a plain integer.
+---Parse `#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` (`#` optional) into a plain integer.
+---Short forms are expanded (`#abc` -> `0xAABBCC`, `#abcd` -> `0xAABBCCDD`).
 ---@param hex any
 ---@return integer|nil value   `0xRRGGBB` (6 digits) or `0xRRGGBBAA` (8 digits).
----@return integer|nil digits  `6` or `8`.
+---@return integer|nil digits  `6` or `8` (normalized).
 local function parse_hex(hex)
     local digits, init = scan_hex(hex)
 
@@ -110,7 +113,13 @@ local function parse_hex(hex)
         return nil, nil
     end
 
-    return tonumber(init == 2 and str_sub(hex, 2) or hex, 16), digits
+    local s = init == 2 and str_sub(hex, 2) or hex
+    if digits == 3 or digits == 4 then
+        s = s:gsub("%x", "%1%1")
+        digits = digits * 2
+    end
+
+    return tonumber(s, 16), digits
 end
 
 ---Split a parsed hex integer into byte channels. Alpha is `255` for 6 digits.
@@ -311,14 +320,15 @@ end
 -- Hex string
 -- ============================================================================
 
----Convert `#RRGGBB` / `#RRGGBBAA` (`#` optional, any letter case) to an RGBA tuple.
+---Convert `#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` (`#` optional, any letter case) to an RGBA tuple.
 ---
----Alpha is `255` for 6-digit hex. Short forms (`#RGB`, `#RGBA`) are not accepted.
+---Alpha is `255` for 3/6-digit hex.
 ---
 ---```lua
 ---M.hex_to_rgba("#FF8000")   --> { 255, 128, 0, 255 }
 ---M.hex_to_rgba("ff800080")  --> { 255, 128, 0, 128 }
----M.hex_to_rgba("#F80")      --> nil
+---M.hex_to_rgba("#F80")      --> { 255, 136, 0, 255 }
+---M.hex_to_rgba("#F808")     --> { 255, 136, 0, 136 }
 ---```
 ---@param hex string
 ---@param out? witch-colors.RGBA  Table to reuse.

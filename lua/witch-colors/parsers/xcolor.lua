@@ -129,7 +129,9 @@ M.parse_color = parse_xcolor
 
 ---Resolve an xcolor match.
 function M.resolve(_, match)
-	return shared.color_mark(parse_xcolor(match.value), match)
+	local color = parse_xcolor(match.value)
+	if not color then return nil end
+	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end
 
 return M
