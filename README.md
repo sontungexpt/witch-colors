@@ -6,6 +6,12 @@ It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwi
 
 Easy to use, easy to configure, easy to extend.
 
+## Preview
+
+| | |
+| --- | --- |
+| ![preview 1](./docs/preview/preview1.png) | ![preview 2](./docs/preview/preview2.png) |
+
 ## Features
 
 - 🎨 **Inline preview** — shows the actual color as you type (`bg`, `fg`, or `swatch`)
