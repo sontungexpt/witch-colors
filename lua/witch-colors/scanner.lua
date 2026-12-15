@@ -54,7 +54,7 @@ end
 --- Supported values:
 --- - `true`: always enabled
 --- - function(bufnr, filetype): custom predicate
---- - string[]: enabled when buffer filetype is in the list
+--- - string[] / table<string, true>: enabled when buffer filetype matches
 ---
 --- @param setting witch-colors.Parser.Enabled|witch-colors.Provider.Enabled
 --- @param bufnr integer
@@ -67,7 +67,12 @@ local function is_enabled(setting, bufnr, filetype)
     if kind == "function" then
         return setting(bufnr, filetype) == true
     elseif kind == "table" then
-        return vim.list_contains(setting, filetype)
+        -- Support both set-style (string keys) and list-style (string values)
+        if setting[filetype] then return true end
+        for _, ft in ipairs(setting) do
+            if ft == filetype then return true end
+        end
+        return false
     end
 
     return false

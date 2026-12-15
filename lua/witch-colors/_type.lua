@@ -62,7 +62,7 @@
 ---@alias witch-colors.Parser.Pattern string|string[]
 
 --- `true` always enables; string[] matches filetype; function decides dynamically.
----@alias witch-colors.Enabled boolean|string[]|fun(bufnr: integer, filetype: string): boolean|nil
+---@alias witch-colors.Enabled boolean|string[]|table<string, boolean>|fun(bufnr: integer, filetype: string): boolean|nil
 ---@alias witch-colors.Parser.Enabled witch-colors.Enabled
 ---@alias witch-colors.Parser.Priority integer|fun(bufnr: integer): integer|nil
 
@@ -76,7 +76,7 @@
 --- Parser config entry (keyed in `config.parsers`).
 ---@generic C : table
 ---@class witch-colors.ParserSpec<C> : witch-colors.Parser
----@field enabled?  witch-colors.Parser.Enabled `true`, a filetype list, or fun(bufnr, filetype): boolean
+---@field enabled?  witch-colors.Parser.Enabled `true`, a filetype list/map, or fun(bufnr, filetype): boolean
 ---@field priority? witch-colors.Parser.Priority lower runs first; non-numbers fall back to 999
 ---@field config?   C parser-owned options (validate before use)
 ---@field path?     string module whose implementation callbacks are loaded lazily
@@ -88,7 +88,7 @@
 --- Provider config entry.
 ---@generic C : table
 ---@class witch-colors.ProviderSpec<C> : witch-colors.Provider
----@field enabled?  witch-colors.Provider.Enabled `true`, a filetype list, or fun(bufnr, filetype): boolean
+---@field enabled?  witch-colors.Provider.Enabled `true`, a filetype list/map, or fun(bufnr, filetype): boolean
 ---@field priority? witch-colors.Provider.Priority
 ---@field config?   C provider-owned options (validate before use)
 ---@field path?     string

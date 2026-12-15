@@ -2,7 +2,7 @@
 
 Highlight color values in Neovim as you edit. Put your cursor on a line with a color and `witch-colors` shows the actual color inline.
 
-It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwind classes, CSS variables, xcolor (LaTeX) mixes, ANSI/SGR codes, and optional LSP document colors.
+It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwind classes, CSS variables, Sass/Less `mix()`, xcolor (LaTeX) mixes, ANSI/SGR codes, and optional LSP document colors.
 
 Easy to use, easy to configure, easy to extend.
 
@@ -15,7 +15,7 @@ Easy to use, easy to configure, easy to extend.
 ## Features
 
 - 🎨 **Inline color preview** — show real colors as you type (`swatch`, `fg`, or `bg`)
-- 🔎 **Wide format support** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, LaTeX `xcolor` mixes (`red!50`)
+- 🔎 **Wide format support** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, Sass/Less `mix()`, LaTeX `xcolor` mixes (`red!50`)
 - 🧩 **CSS/Sass variables** — resolves `var(--name)` and `$name` by real source flow (current file + `@import`/`@use`/`@forward`), with async cached file/HTTP imports
 - 🧠 **Smart defaults** — parsers/providers run only where they make sense (filetype-aware `enabled`, per-buffer control)
 - 🔌 **LSP document colors** — optional provider (use this instead of Neovim built-in `vim.lsp.document_color`)
@@ -59,14 +59,29 @@ Open a file with colors and they will be highlighted automatically.
 
 ### Default config
 
-The defaults are shown below for reference. You only need to include the keys you want to change.
+Defaults below match `lua/witch-colors/config.lua`. You only need to include the keys you want to change.
 
 ```lua
+local CSS_PREPROCESSOR_FILETYPES = { scss = true, sass = true, less = true, stylus = true }
+local CSS_BASE_FILETYPES = { css = true, html = true, vue = true, svelte = true, astro = true, php = true }
+local JS_TS_FILETYPES = { javascript = true, javascriptreact = true, typescript = true, typescriptreact = true, mdx = true }
+
+local function css_preprocessor_enabled(_, filetype)
+  return CSS_PREPROCESSOR_FILETYPES[filetype] == true
+end
+local function css_like_enabled(_, filetype)
+  return CSS_BASE_FILETYPES[filetype] == true
+    or CSS_PREPROCESSOR_FILETYPES[filetype] == true
+end
+local function css_and_js_enabled(_, filetype)
+  return CSS_BASE_FILETYPES[filetype] == true
+    or CSS_PREPROCESSOR_FILETYPES[filetype] == true
+    or JS_TS_FILETYPES[filetype] == true
+end
+
 require("witch-colors").setup({
-  -- How colors are rendered: "bg" | "fg" | "swatch"
   style = "swatch",
 
-  -- Used when style = "swatch"
   swatch = {
     text = "■",
     side = "left", -- "left" | "right"
@@ -80,7 +95,7 @@ require("witch-colors").setup({
   },
 
   -- Built-in parsers.
-  -- enabled accepts: true | false | { "ft", ... } | function(bufnr, filetype): boolean
+  -- enabled accepts: true | false | { "ft", ... } | { ft = true, ... } | function(bufnr, filetype): boolean
   parsers = {
     hex = {
       path = "witch-colors.parsers.hex",
@@ -91,86 +106,113 @@ require("witch-colors").setup({
 
     rgb = {
       path = "witch-colors.parsers.rgb",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 3,
     },
 
     hsl = {
       path = "witch-colors.parsers.hsl",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 4,
     },
 
     hsl_bare = {
       path = "witch-colors.parsers.hsl.bare",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php" },
+      enabled = css_like_enabled,
       priority = 5,
     },
 
     hwb = {
       path = "witch-colors.parsers.hwb",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 5,
     },
     lab = {
       path = "witch-colors.parsers.lab",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 5,
     },
     lch = {
       path = "witch-colors.parsers.lch",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 5,
     },
     oklab = {
       path = "witch-colors.parsers.oklab",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 5,
     },
     oklch = {
       path = "witch-colors.parsers.oklch",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 5,
     },
     hsluv = {
       path = "witch-colors.parsers.hsluv",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 5,
     },
 
     css_named = {
       path = "witch-colors.parsers.css-named",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php" },
+      enabled = css_like_enabled,
       priority = 6,
     },
 
     xcolor = {
       path = "witch-colors.parsers.xcolor",
-      enabled = { "tex", "plaintex", "latex", "bib" },
+      enabled = {
+        tex = true,
+        plaintex = true,
+        latex = true,
+        bib = true,
+      },
+      priority = 6,
+    },
+
+    mix = {
+      path = "witch-colors.parsers.mix",
+      enabled = css_preprocessor_enabled,
       priority = 6,
     },
 
     variables = {
       path = "witch-colors.parsers.variables",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 8,
     },
 
     sgr = {
       path = "witch-colors.parsers.sgr",
-      enabled = { "log", "text", "conf", "config", "sh", "bash", "zsh", "fish" },
+      enabled = {
+        log = true,
+        text = true,
+        conf = true,
+        config = true,
+        sh = true,
+        bash = true,
+        zsh = true,
+        fish = true,
+      },
       priority = 7,
       config = {
-        raw_c1 = false,    -- raw 0x9B CSI (can conflict with UTF-8 bytes)
-        legacy_rgb = false, -- non-standard 38:2:R:G:B shorthand
-        mixed_sep = true,   -- mixed form like 38;2:CSID:R:G:B
-        cmy_cmyk = true,    -- convert T.416 CMY/CMYK modes to RGB
+        -- Raw 0x9B can be a UTF-8 continuation byte.
+        raw_c1 = false,
+
+        -- Non-standard shorthand: 38:2:R:G:B. T.416 requires CSID.
+        legacy_rgb = false,
+
+        -- De facto xterm/mixed form: 38;2:CSID:R:G:B.
+        mixed_sep = true,
+
+        -- Convert T.416 CMY/CMYK modes to RGB.
+        cmy_cmyk = true,
       },
     },
 
     tailwind = {
       path = "witch-colors.parsers.tailwind",
-      enabled = { "css", "scss", "sass", "less", "stylus", "html", "vue", "svelte", "astro", "php", "javascript", "javascriptreact", "typescript", "typescriptreact", "mdx" },
+      enabled = css_and_js_enabled,
       priority = 10,
     },
   },
@@ -190,7 +232,7 @@ require("witch-colors").setup({
 
 ## Common recipes
 
-### Use a swatch
+### Change a swatch
 
 ```lua
 require("witch-colors").setup({
@@ -267,6 +309,7 @@ require("witch-colors").setup({
 | `hsluv` | `hsluv()` | CSS-like + Script |  |
 | `css_named` | `red`, `rebeccapurple`, ... | CSS-like filetypes | Case-insensitive |
 | `xcolor` | `red!50`, `blue!20!black` | `tex`, `plaintex`, `latex`, `bib` | LaTeX xcolor mix syntax |
+| `mix` | `mix(#fff, #000, 50%)` | `scss`, `sass`, `less`, `stylus` | Sass/Less/Stylus color blend |
 | `variables` | `var(--name)`, `$name` | CSS-like + Script | Follows real source flow; async cached local/HTTP `@import`/`@use`/`@forward` |
 | `sgr` | ANSI/SGR escape codes | `log`, `text`, `conf`, `config`, `sh`, `bash`, `zsh`, `fish` | Foreground/background/underline colors |
 | `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.{json,lua}` colors (async, cached) |
@@ -281,7 +324,7 @@ Parsers run on buffer text (sync path). If a parser needs file/network/CLI data,
 require("witch-colors").setup({
   parsers = {
     my_brand = {
-      enabled = true, -- true | filetype list | function(bufnr, filetype)
+      enabled = true, -- true | filetype list/map | function(bufnr, filetype)
       pattern = "brand%-blue",
       resolve = function(_, match)
         return {

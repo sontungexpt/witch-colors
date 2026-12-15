@@ -9,12 +9,15 @@ local M = {}
 -- Filetype groups
 -- ============================================================================
 
-local CSS_FILETYPES = {
-    css = true,
+local CSS_PREPROCESSOR_FILETYPES = {
     scss = true,
     sass = true,
     less = true,
     stylus = true,
+}
+
+local CSS_BASE_FILETYPES = {
+    css = true,
     html = true,
     vue = true,
     svelte = true,
@@ -22,7 +25,7 @@ local CSS_FILETYPES = {
     php = true,
 }
 
-local SCRIPT_FILETYPES = {
+local JS_TS_FILETYPES = {
     javascript = true,
     javascriptreact = true,
     typescript = true,
@@ -34,51 +37,21 @@ local SCRIPT_FILETYPES = {
 ---@param _ integer
 ---@param filetype string
 ---@return boolean
-local function css_enabled(_, filetype)
-    return CSS_FILETYPES[filetype] == true
+local function css_like_enabled(_, filetype)
+    return CSS_BASE_FILETYPES[filetype] == true
+        or CSS_PREPROCESSOR_FILETYPES[filetype] == true
 end
 
 ---Enable for CSS-like and JS/TS filetypes.
 ---@param _ integer
 ---@param filetype string
 ---@return boolean
-local function css_script_enabled(_, filetype)
-    return CSS_FILETYPES[filetype] == true or SCRIPT_FILETYPES[filetype] == true
+local function css_and_js_enabled(_, filetype)
+    return CSS_BASE_FILETYPES[filetype] == true
+        or CSS_PREPROCESSOR_FILETYPES[filetype] == true
+        or JS_TS_FILETYPES[filetype] == true
 end
 
-local SGR_FILETYPES = {
-    log = true,
-    text = true,
-    conf = true,
-    config = true,
-    sh = true,
-    bash = true,
-    zsh = true,
-    fish = true,
-}
-
-local TEX_FILETYPES = {
-    tex = true,
-    plaintex = true,
-    latex = true,
-    bib = true,
-}
-
----Enable for filetypes that commonly contain ANSI/SGR color codes.
----@param _ integer
----@param filetype string
----@return boolean
-local function sgr_enabled(_, filetype)
-    return SGR_FILETYPES[filetype] == true
-end
-
----Enable for LaTeX/TeX filetypes.
----@param _ integer
----@param filetype string
----@return boolean
-local function tex_enabled(_, filetype)
-    return TEX_FILETYPES[filetype] == true
-end
 
 -- ============================================================================
 -- Configuration
@@ -111,79 +84,99 @@ local config = {
         rgb = {
             path = "witch-colors.parsers.rgb",
             priority = 3,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         hsl = {
             path = "witch-colors.parsers.hsl",
             priority = 4,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         hsl_bare = {
             path = "witch-colors.parsers.hsl.bare",
             priority = 5,
-            enabled = css_enabled,
+            enabled = css_like_enabled,
         },
 
         hwb = {
             path = "witch-colors.parsers.hwb",
             priority = 5,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         lab = {
             path = "witch-colors.parsers.lab",
             priority = 5,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         lch = {
             path = "witch-colors.parsers.lch",
             priority = 5,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         oklab = {
             path = "witch-colors.parsers.oklab",
             priority = 5,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         oklch = {
             path = "witch-colors.parsers.oklch",
             priority = 5,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         hsluv = {
             path = "witch-colors.parsers.hsluv",
             priority = 5,
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
         },
 
         css_named = {
             path = "witch-colors.parsers.css-named",
-            enabled = css_enabled,
+            enabled = css_like_enabled,
             priority = 6,
         },
 
         xcolor = {
             path = "witch-colors.parsers.xcolor",
-            enabled = tex_enabled,
+            enabled = {
+                tex = true,
+                plaintex = true,
+                latex = true,
+                bib = true,
+            },
+            priority = 6,
+        },
+
+        mix = {
+            path = "witch-colors.parsers.mix",
+            enabled = CSS_PREPROCESSOR_FILETYPES,
             priority = 6,
         },
 
         variables = {
             path = "witch-colors.parsers.variables",
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
             priority = 8,
         },
 
         ---@type witch-colors.ParserSpec<witch-colors.parsers.sgr.Config>
         sgr = {
             path = "witch-colors.parsers.sgr",
-            enabled = sgr_enabled,
+            enabled = {
+                log = true,
+                text = true,
+                conf = true,
+                config = true,
+                sh = true,
+                bash = true,
+                zsh = true,
+                fish = true,
+            },
             priority = 7,
             config = {
                 -- Raw 0x9B can be a UTF-8 continuation byte.
@@ -202,7 +195,7 @@ local config = {
 
         tailwind = {
             path = "witch-colors.parsers.tailwind",
-            enabled = css_script_enabled,
+            enabled = css_and_js_enabled,
             priority = 10,
         },
     },

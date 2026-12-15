@@ -1,5 +1,4 @@
 local api = vim.api
-local uri_from_bufnr = vim.uri.from_buf or vim.uri_from_bufnr
 
 --- @type witch-colors.Provider
 local M = {}
@@ -18,7 +17,13 @@ local augroup = nil
 --- @type table<integer, witch-colors.providers.lsp.Cache>
 local cache = {}
 
+---Convert LSP color (0..1 floats) to witch-colors ARGB/RGB marked integer.
+---@param color lsp.Color
+---@return integer
 local function to_color(color)
+    ---Convert 0..1 float channel to 0..255 byte.
+    ---@param x number
+    ---@return integer
     local function channel(x)
         x = math.floor((x * 255) + 0.5)
         if x < 0 then x = 0 end
@@ -42,6 +47,11 @@ local function to_color(color)
     return 0x100000000 + alpha * 0x1000000 + rgb
 end
 
+---Convert LSP position to buffer byte column.
+---@param bufnr integer
+---@param pos lsp.Position
+---@param encoding string
+---@return integer
 local function col(bufnr, pos, encoding)
     local ok, byte = pcall(vim.lsp.util._get_line_byte_from_position, bufnr, pos, encoding)
     if ok and type(byte) == "number" then
@@ -50,6 +60,11 @@ local function col(bufnr, pos, encoding)
     return pos.character or 0
 end
 
+---Convert LSP documentColor result to row marks.
+---@param bufnr integer
+---@param result lsp.ColorInformation[]|nil
+---@param encoding string
+---@return witch-colors.RowColorMark[]
 local function make_marks(bufnr, result, encoding)
     if type(result) ~= "table" then return {} end
 
@@ -74,6 +89,9 @@ local function make_marks(bufnr, result, encoding)
     return marks
 end
 
+---Request document colors from attached LSP clients and update cache.
+---@param bufnr integer
+---@return nil
 local function request(bufnr)
     if not api.nvim_buf_is_valid(bufnr) then
         return
@@ -99,17 +117,16 @@ local function request(bufnr)
     c.queued = false
     cache[bufnr] = c
 
-    local ok, params = pcall(function()
-        return { textDocument = vim.lsp.util.make_text_document_params(bufnr) }
-    end)
-    if not ok then
-        params = { textDocument = { uri = uri_from_bufnr(bufnr) } }
-    end
+    local params = { textDocument = vim.lsp.util.make_text_document_params(bufnr) }
 
     local remaining = #clients
     local merged = {}
 
     for _, client in ipairs(clients) do
+        ---Handle one LSP client documentColor response.
+        ---@param _ lsp.ResponseError|nil
+        ---@param result lsp.ColorInformation[]|nil
+        ---@return nil
         local function on_result(_, result)
             vim.schedule(function()
                 if not api.nvim_buf_is_valid(bufnr) then

@@ -237,6 +237,7 @@ collect_vars_from_text = function(text, vars, seen, base_dir)
 	for name, value in str_gmatch(text, "%$([%a_][%w_-]*)%s*:%s*([^;{}\n]+)") do
 		local key = "$" .. name
 		if vars[key] == nil then
+			value = vim.trim((value:gsub("%s*![%a]+%s*$", "")))
 			local color, ref = resolve_color_value(value)
 			if color ~= nil then vars[key] = color
 			elseif ref then vars[key] = ref end

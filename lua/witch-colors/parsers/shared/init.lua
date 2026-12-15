@@ -178,7 +178,7 @@ function M.color_mark(color, match)
 	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end
 
----Invalidate all loaded buffers (scheduled).
+---Invalidate visible (window-displayed) buffers (scheduled).
 ---@return nil
 function M.invalidate_loaded_buffers()
 	vim.schedule(function()
@@ -186,7 +186,7 @@ function M.invalidate_loaded_buffers()
 		local bufs = vim.api.nvim_list_bufs()
 		for i = 1, #bufs do
 			local bufnr = bufs[i]
-			if vim.api.nvim_buf_is_loaded(bufnr) then
+			if vim.api.nvim_buf_is_loaded(bufnr) and vim.fn.bufwinid(bufnr) ~= -1 then
 				wc.invalidate(bufnr)
 			end
 		end
