@@ -222,15 +222,15 @@ require("witch-colors").setup({
 })
 ```
 
-## Custom parser
+## Custom parsers
 
-Add your own parser in `setup()`.
+A parser is a plain Lua table. Add it under a key in `parsers`:
 
 ```lua
 require("witch-colors").setup({
   parsers = {
-    my_brand_color = {
-      enabled = true, -- or a filetype list / function
+    my_brand = {
+      enabled = true, -- true | filetype list | function(bufnr, filetype)
       pattern = "brand%-blue",
       resolve = function(_, match)
         return {
@@ -244,7 +244,48 @@ require("witch-colors").setup({
 })
 ```
 
-`enabled` can be:
+You can define it inline, or keep it in a module and point `path` at it (loaded lazily when needed).
+
+### Choosing `pattern` + `resolve` vs `parse`
+
+| Approach | Best for | How it works |
+| --- | --- | --- |
+| **`pattern` + `resolve`** | Simple text matches (tokens, keywords, one color per match) | `witch-colors` finds Lua pattern matches in the line. `resolve()` returns a color mark for a match. |
+| **`parse`** | Custom scanning, multiple matches with shared state, or non-pattern logic | You get the whole line and return marks yourself. |
+
+If both are set, `parse` is used.
+
+### Parser fields
+
+```lua
+my_parser = {
+  path = "my.module",          -- optional: lazy-load parser module
+  enabled = true,               -- true | { "css", "lua" } | function(bufnr, ft)
+  priority = 20,                -- lower runs first (default fallback: 999)
+
+  -- Option A: pattern + resolve
+  pattern = "my%-color%-%w+",   -- string | string[] | function(parser, line, bufnr, row)
+  resolve = function(parser, match, line, bufnr, row)
+    -- match: { col_start, col_end, value, pattern, captures }
+    return {
+      color = "#FF00AA",       -- or fg/bg/sp fields for explicit marks
+      col_start = match.col_start,
+      col_end = match.col_end,
+    }
+  end,
+
+  -- Option B: full-line parse
+  parse = function(parser, line, bufnr, row)
+    return {
+      { col_start = 0, col_end = 3, color = "#FF0000" },
+    }
+  end,
+
+  config = {}, -- optional parser-specific options (available as parser.config)
+}
+```
+
+`enabled` examples:
 
 ```lua
 enabled = true
@@ -254,17 +295,18 @@ enabled = function(bufnr, filetype)
 end
 ```
 
-## Custom provider
+## Custom providers
 
-Use a provider when colors come from an external source (not plain text matching).
+Use a provider when colors come from an external source (LSP, cache, generated data), not plain text matching.
 
 ```lua
 require("witch-colors").setup({
   providers = {
     my_provider = {
-      enabled = true,
-      provide = function(_, bufnr, first_row, last_row)
-        -- Return marks for visible rows
+      enabled = true, -- true | filetype list | function(bufnr, filetype)
+      priority = 100,
+      provide = function(provider, bufnr, first_row, last_row)
+        -- Return marks for the visible range (or nil)
         return {
           { row = first_row, col_start = 0, col_end = 7, color = "#ff0000" },
         }
@@ -274,11 +316,31 @@ require("witch-colors").setup({
 })
 ```
 
-If your provider updates asynchronously, call:
+### Provider fields
 
 ```lua
-require("witch-colors").invalidate(bufnr)
+my_provider = {
+  path = "my.module",          -- optional: lazy-load provider module
+  enabled = true,               -- true | { "lua" } | function(bufnr, ft)
+  priority = 100,               -- lower runs first
+
+  attach = function(provider) end, -- optional: called once when enabled
+  detach = function(provider) end, -- optional: called when disabled
+
+  provide = function(provider, bufnr, first_row, last_row)
+    -- Return cached marks for visible rows.
+    -- Each mark: { row, col_start, col_end, color = ... } (or fg/bg/sp)
+    return nil
+  end,
+
+  config = {}, -- optional provider-specific options
+}
 ```
+
+Notes:
+- `provide()` is called for visible rows.
+- Keep your own cache in the provider.
+- If your data updates asynchronously, call `require("witch-colors").invalidate(bufnr)` (or a range) after updating cache.
 
 ## Completion integration
 
@@ -331,6 +393,10 @@ require("witch-colors").setup({
   },
 })
 ```
+
+## Credits
+
+Inspired by [nvim-highlight-colors](https://github.com/brenoprata10/nvim-highlight-colors).
 
 ## License
 
