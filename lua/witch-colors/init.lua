@@ -48,11 +48,11 @@ function M.invalidate(bufnr, first_row, last_row)
     require("witch-colors.lifecycle").invalidate(bufnr, first_row, last_row)
 end
 
----Format a completion item with a color swatch (blink.cmp / nvim-cmp).
+---Format a completion item with a color swatch (nvim-cmp).
 ---@param entry any
 ---@param item table
 ---@return table
-function M.format(entry, item)
+function M.cmp_format(entry, item)
 	return require("witch-colors.util.cmp").format(entry, item)
 end
 
@@ -60,7 +60,31 @@ end
 ---@param opts? { icon_gap?: string }
 ---@return table
 function M.blink_kind_icon(opts)
-	return require("witch-colors.util.cmp").blink_kind_icon(opts)
+	opts = opts or {}
+	local icon_gap = opts.icon_gap
+
+	return {
+		text = function(ctx)
+			local icon = ctx.kind_icon
+			if ctx.item and ctx.item.source_name == "LSP" then
+				local color = require("witch-colors.util.cmp").format(ctx.item.documentation, { kind = ctx.kind })
+				if color and color.abbr and color.abbr ~= "" then
+					icon = color.abbr
+				end
+			end
+			return icon .. (icon_gap or ctx.icon_gap or "")
+		end,
+		highlight = function(ctx)
+			local hl = "BlinkCmpKind" .. (ctx.kind or "")
+			if ctx.item and ctx.item.source_name == "LSP" then
+				local color = require("witch-colors.util.cmp").format(ctx.item.documentation, { kind = ctx.kind })
+				if color and color.abbr_hl_group then
+					hl = color.abbr_hl_group
+				end
+			end
+			return hl
+		end,
+	}
 end
 
 return M

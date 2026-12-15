@@ -44,10 +44,7 @@ local function color_item(doc)
 	return cached
 end
 
----Format a completion item with a color swatch (blink.cmp / nvim-cmp).
----
----blink.cmp:
----  local color_item = require("witch-colors").format(ctx.item.documentation, { kind = ctx.kind })
+---Format a completion item with a color swatch (nvim-cmp).
 ---
 ---nvim-cmp:
 ---  formatting = { format = require("witch-colors").format }
@@ -82,36 +79,4 @@ function M.format(entry, item)
 	end
 	return item
 end
-
----Build blink.cmp `kind_icon` component with color swatch support.
----@param opts? { icon_gap?: string }
----@return table
-function M.blink_kind_icon(opts)
-	opts = opts or {}
-	local icon_gap = opts.icon_gap
-
-	return {
-		text = function(ctx)
-			local icon = ctx.kind_icon
-			if ctx.item and ctx.item.source_name == "LSP" then
-				local color = M.format(ctx.item.documentation, { kind = ctx.kind })
-				if color and color.abbr and color.abbr ~= "" then
-					icon = color.abbr
-				end
-			end
-			return icon .. (icon_gap or ctx.icon_gap or "")
-		end,
-		highlight = function(ctx)
-			local hl = "BlinkCmpKind" .. (ctx.kind or "")
-			if ctx.item and ctx.item.source_name == "LSP" then
-				local color = M.format(ctx.item.documentation, { kind = ctx.kind })
-				if color and color.abbr_hl_group then
-					hl = color.abbr_hl_group
-				end
-			end
-			return hl
-		end,
-	}
-end
-
 return M

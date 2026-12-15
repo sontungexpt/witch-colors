@@ -1,15 +1,15 @@
 # witch-colors
 
-Highlight color values in Neovim so you can see the actual color while editing.
+Highlight colors in Neovim as you edit.
 
-`witch-colors` detects common color formats (hex, rgb/hsl, CSS named colors, Tailwind classes, CSS variables, etc.) and renders them inline.
+`witch-colors` shows the real color behind values like `#ff5733`, `rgb(...)`, `hsl(...)`, CSS named colors, Tailwind classes, and more.
 
 ## Features
 
-- Inline color preview (background, foreground, or swatch)
-- Built-in parsers for common web/color formats
-- Optional LSP `documentColor` provider
-- Works automatically after `setup()`
+- See colors inline while typing
+- Multiple styles: background, text color, or swatch
+- Built-in parsers for common color formats
+- Easy to customize: enable/disable parsers or add your own
 
 ## Requirements
 
@@ -17,46 +17,36 @@ Highlight color values in Neovim so you can see the actual color while editing.
 
 ## Installation
 
-### lazy.nvim
-
 ```lua
+-- lazy.nvim
 {
   "sontungexpt/witch-colors",
-  config = function()
-    require("witch-colors").setup()
-  end,
+  event = "VeryLazy",
+  opts = {},
 }
 ```
 
-### packer.nvim
-
 ```lua
-use {
-  "sontungexpt/witch-colors",
-  config = function()
-    require("witch-colors").setup()
-  end,
-}
+-- manual
+require("witch-colors").setup()
 ```
 
 ## Quick start
-
-Add this to your config:
 
 ```lua
 require("witch-colors").setup()
 ```
 
-That's it. Open a supported file and colors will be highlighted automatically.
+Open a file with colors and they will be highlighted automatically.
 
-## Configuration
+## Setup
 
-`setup()` is optional, but you can customize behavior:
+You only need to pass the options you want to change.
 
 ```lua
 require("witch-colors").setup({
   -- "bg" | "fg" | "swatch"
-  style = "swatch",
+  style = "bg",
 
   -- Used when style = "swatch"
   swatch = {
@@ -64,7 +54,7 @@ require("witch-colors").setup({
     side = "left", -- "left" | "right"
   },
 
-  -- Skip specific buffers
+  -- Skip buffers you don't want
   excluded = {
     filetypes = { "NvimTree", "neo-tree", "help" },
     buftypes = { "terminal" },
@@ -72,17 +62,9 @@ require("witch-colors").setup({
 })
 ```
 
-### Common examples
+## Common recipes
 
-**Foreground text color (instead of background):**
-
-```lua
-require("witch-colors").setup({
-  style = "fg",
-})
-```
-
-**Swatch symbol on the right:**
+### Use a swatch
 
 ```lua
 require("witch-colors").setup({
@@ -91,7 +73,25 @@ require("witch-colors").setup({
 })
 ```
 
-**Enable ANSI/SGR color codes (for logs/text):**
+### Use foreground color
+
+```lua
+require("witch-colors").setup({
+  style = "fg",
+})
+```
+
+### Enable short hex (`#RGB` / `#RGBA`)
+
+```lua
+require("witch-colors").setup({
+  parsers = {
+    hex = { config = { short = true } },
+  },
+})
+```
+
+### Enable ANSI/SGR colors
 
 ```lua
 require("witch-colors").setup({
@@ -101,19 +101,7 @@ require("witch-colors").setup({
 })
 ```
 
-**Enable short hex (`#RGB` / `#RGBA`):**
-
-```lua
-require("witch-colors").setup({
-  parsers = {
-    hex = {
-      config = { short = true },
-    },
-  },
-})
-```
-
-**Enable LSP document colors provider:**
+### Enable LSP document colors
 
 ```lua
 require("witch-colors").setup({
@@ -123,55 +111,88 @@ require("witch-colors").setup({
 })
 ```
 
-## Supported formats (built-in)
+## Built-in parsers
 
-| Format | Example |
-|---|---|
-| Hex | `#FF5733`, `#FF5733AA`, `0xFF5733` |
-| Short hex (optional) | `#F53`, `#F53A` |
-| RGB / RGBA | `rgb(255, 87, 51)`, `rgba(255 87 51 / 0.5)` |
-| HSL / HSLA | `hsl(240 100% 50%)`, `hsla(240, 100%, 50%, 0.5)` |
-| Bare HSL (CSS vars) | `--primary: 240 100% 50%;` |
-| CSS named colors | `red`, `rebeccapurple`, `aqua` |
-| Tailwind classes | `bg-blue-500`, `text-red-600` |
-| CSS var usage | `var(--primary)` |
-| ANSI/SGR (optional) | `\033[31m`, `\033[38;2;255;0;0m` |
+| Parser | Example | Default |
+|---|---|---|
+| `hex` | `#ff5733`, `#ff5733aa`, `0xFF5733` | enabled |
+| `rgb` | `rgb(255 87 51)`, `rgba(...)` | enabled (CSS/JS/TS) |
+| `hsl` | `hsl(240 100% 50%)` | enabled (CSS/JS/TS) |
+| `hsl_bare` | `--primary: 240 100% 50%;` | enabled (CSS) |
+| `css_named` | `red`, `rebeccapurple` | enabled (CSS) |
+| `tailwind` | `bg-blue-500` | enabled (CSS/JS/TS) |
+| `var_usage` | `var(--primary)` | enabled (CSS/JS/TS) |
+| `sgr` | `\033[31m` | optional |
 
-## Commands / Lua API
-
-No Vim commands are required. Use Lua:
+You can disable a parser:
 
 ```lua
-require("witch-colors").setup()          -- start/configure
-require("witch-colors").enable()          -- enable (current buffer by default)
-require("witch-colors").disable()         -- disable (current buffer by default)
-require("witch-colors").refresh()         -- refresh current window
-```
-
-## LSP document colors
-
-If you enable `providers.lsp` and also use Neovim's built-in `vim.lsp.document_color`, you may see duplicate highlights (for example `LspDocumentColor_*_background`).
-
-Disable Neovim's built-in document color if needed:
-
-```lua
-vim.api.nvim_create_autocmd("LspAttach", {
-  callback = function(args)
-    local dc = vim.lsp.document_color
-    if dc and dc.enable then
-      dc.enable(false, { bufnr = args.buf })
-    end
-  end,
+require("witch-colors").setup({
+  parsers = {
+    tailwind = { enabled = false },
+  },
 })
 ```
 
-Global alternative:
+## Custom parser
+
+Add your own parser in `setup()`.
 
 ```lua
-vim.lsp.document_color.enable(false)
+require("witch-colors").setup({
+  parsers = {
+    my_brand_color = {
+      enabled = true, -- or a filetype list / function
+      pattern = "brand%-blue",
+      resolve = function(_, match)
+        return {
+          color = "#0055FF",
+          col_start = match.col_start,
+          col_end = match.col_end,
+        }
+      end,
+    },
+  },
+})
 ```
 
-## blink.cmp integration
+`enabled` can be:
+
+```lua
+enabled = true
+enabled = { "css", "scss", "html" }
+enabled = function(bufnr, filetype)
+  return filetype == "lua"
+end
+```
+
+## Custom provider
+
+Use a provider when colors come from an external source (not plain text matching).
+
+```lua
+require("witch-colors").setup({
+  providers = {
+    my_provider = {
+      enabled = true,
+      provide = function(_, bufnr, first_row, last_row)
+        -- Return marks for visible rows
+        return {
+          { row = first_row, col_start = 0, col_end = 7, color = "#ff0000" },
+        }
+      end,
+    },
+  },
+})
+```
+
+If your provider updates asynchronously, call:
+
+```lua
+require("witch-colors").invalidate(bufnr)
+```
+
+## blink.cmp / nvim-cmp
 
 ```lua
 require("blink.cmp").setup({
@@ -187,23 +208,40 @@ require("blink.cmp").setup({
 })
 ```
 
-For nvim-cmp:
-
 ```lua
 require("cmp").setup({
   formatting = {
-    format = require("witch-colors").format,
+    format = require("witch-colors").cmp_format,
   },
 })
 ```
 
-## Troubleshooting
+## LSP document colors
 
-- **No colors shown:** make sure `setup()` is called and the filetype is supported/enabled.
-- **Short hex not highlighted:** enable `parsers.hex.config.short = true`.
-- **ANSI colors not highlighted:** enable `parsers.sgr.enabled = true`.
-- **Duplicate LSP highlights:** disable Neovim built-in `vim.lsp.document_color`.
+If you enable `providers.lsp` and also use Neovim's built-in `vim.lsp.document_color`, you may see duplicate highlights.
+
+Disable Neovim's built-in one:
+
+```lua
+vim.api.nvim_create_autocmd("LspAttach", {
+  callback = function(args)
+    local dc = vim.lsp.document_color
+    if dc and dc.enable then
+      dc.enable(false, { bufnr = args.buf })
+    end
+  end,
+})
+```
+
+## Lua API
+
+```lua
+require("witch-colors").setup()    -- start / configure
+require("witch-colors").enable()   -- enable highlighting
+require("witch-colors").disable()  -- disable highlighting
+require("witch-colors").refresh()  -- refresh current window
+```
 
 ## License
 
-MIT License
+MIT
