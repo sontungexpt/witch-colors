@@ -23,7 +23,6 @@ local floor = math.floor
 
 local PALETTE = require("witch-colors.palette.css")
 local rgb_conv = require("witch-colors.util.convert.rgb")
-local shared = require("witch-colors.parsers.shared")
 
 ---@class witch-colors.Parser.Xcolor : witch-colors.Parser
 local M = {}
