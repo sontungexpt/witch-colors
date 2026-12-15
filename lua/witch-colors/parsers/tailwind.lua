@@ -1,13 +1,14 @@
 --- Tailwind color class parser.
 ---
---- Supports utility prefix + palette color token:
+--- Supported formats:
 ---   bg-red-500
 ---   text-sky-300
 ---   border-emerald-400
 ---   ring-offset-slate-900
 ---
---- Prefixes: bg, text, border, ring, ring-offset, fill, stroke, from, via, to,
----   divide, outline, accent, caret, shadow, placeholder, decoration.
+--- Exports:
+---   pattern -> string[]
+---   resolve(parser, match) -> mark|nil
 
 local PALETTE = require("witch-colors.palette.tailwind")
 
@@ -40,11 +41,8 @@ M.pattern = { "%f[%w]([%a]+)%-([%a][%w%-]*)%f[^%w%-]" }
 ---Resolve a Tailwind class token to a palette color.
 function M.resolve(_, match)
 	local captures = match.captures
-	local prefix = captures and captures[1]
-	local key = captures and captures[2]
-	if type(prefix) ~= "string" or type(key) ~= "string" then
-		return nil
-	end
+	local prefix = captures[1]
+	local key = captures[2]
 
 	-- Handle multi-part prefix: ring-offset-*
 	if prefix == "ring" and key:sub(1, 7) == "offset-" then

@@ -1,14 +1,16 @@
 -- ============================================================================
 -- ANSI/SGR color parser.
 --
--- Supports:
---   ESC[31m                 (basic ANSI)
+-- Supported formats:
+--   ESC[31m                 (basic 16/bright)
 --   ESC[38;5;208m           (256-color indexed)
---   ESC[38;2;255;128;0m     (truecolor)
+--   ESC[38;2;255;128;0m     (truecolor RGB)
 --   ESC[48:2::255:128:0m    (ISO/colon form)
---   CSI variants: \e[, [, [, etc.
+--   CSI variants: \e[, \033[, \x1b[, \u001b[, [, raw 0x9B (optional)
 --
--- Notes: fg/bg/underline targets, resets, mixed colon/semicolon forms.
+-- Exports:
+--   parse(parser, line) -> marks|nil
+--   config: raw_c1, legacy_rgb, mixed_sep, cmy_cmyk
 -- ============================================================================
 
 local byte = string.byte

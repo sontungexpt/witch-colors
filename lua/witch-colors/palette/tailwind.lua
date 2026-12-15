@@ -12,6 +12,7 @@ return {
     ["slate-700"] = 0x334155,
     ["slate-800"] = 0x1E293B,
     ["slate-900"] = 0x0F172A,
+    ["slate-950"] = 0x020617,
 
     ["gray-50"] = 0xF9FAFB,
     ["gray-100"] = 0xF3F4F6,
@@ -23,6 +24,7 @@ return {
     ["gray-700"] = 0x374151,
     ["gray-800"] = 0x1F2937,
     ["gray-900"] = 0x111827,
+    ["gray-950"] = 0x030712,
 
     ["zinc-50"] = 0xFAFAFA,
     ["zinc-100"] = 0xF4F4F5,
@@ -34,6 +36,7 @@ return {
     ["zinc-700"] = 0x3F3F46,
     ["zinc-800"] = 0x27272A,
     ["zinc-900"] = 0x18181B,
+    ["zinc-950"] = 0x09090B,
 
     ["neutral-50"] = 0xFAFAFA,
     ["neutral-100"] = 0xF5F5F5,
@@ -45,6 +48,7 @@ return {
     ["neutral-700"] = 0x404040,
     ["neutral-800"] = 0x262626,
     ["neutral-900"] = 0x171717,
+    ["neutral-950"] = 0x0A0A0A,
 
     ["stone-50"] = 0xFAFAF9,
     ["stone-100"] = 0xF5F5F4,
@@ -56,6 +60,7 @@ return {
     ["stone-700"] = 0x44403C,
     ["stone-800"] = 0x292524,
     ["stone-900"] = 0x1C1917,
+    ["stone-950"] = 0x0C0A09,
 
     ["red-50"] = 0xFEF2F2,
     ["red-100"] = 0xFEE2E2,
@@ -67,6 +72,7 @@ return {
     ["red-700"] = 0xB91C1C,
     ["red-800"] = 0x991B1B,
     ["red-900"] = 0x7F1D1D,
+    ["red-950"] = 0x450A0A,
 
     ["orange-50"] = 0xFFF7ED,
     ["orange-100"] = 0xFFEDD5,
@@ -78,6 +84,7 @@ return {
     ["orange-700"] = 0xC2410C,
     ["orange-800"] = 0x9A3412,
     ["orange-900"] = 0x7C2D12,
+    ["orange-950"] = 0x431407,
 
     ["amber-50"] = 0xFFFBEB,
     ["amber-100"] = 0xFEF3C7,
@@ -89,6 +96,7 @@ return {
     ["amber-700"] = 0xB45309,
     ["amber-800"] = 0x92400E,
     ["amber-900"] = 0x78350F,
+    ["amber-950"] = 0x451A03,
 
     ["yellow-50"] = 0xFEFCE8,
     ["yellow-100"] = 0xFEF9C3,
@@ -100,6 +108,7 @@ return {
     ["yellow-700"] = 0xA16207,
     ["yellow-800"] = 0x854D0E,
     ["yellow-900"] = 0x713F12,
+    ["yellow-950"] = 0x422006,
 
     ["lime-50"] = 0xF7FEE7,
     ["lime-100"] = 0xECFCCB,
@@ -111,6 +120,7 @@ return {
     ["lime-700"] = 0x4D7C0F,
     ["lime-800"] = 0x3F6212,
     ["lime-900"] = 0x365314,
+    ["lime-950"] = 0x1A2E05,
 
     ["green-50"] = 0xF0FDF4,
     ["green-100"] = 0xDCFCE7,
@@ -122,6 +132,7 @@ return {
     ["green-700"] = 0x15803D,
     ["green-800"] = 0x166534,
     ["green-900"] = 0x14532D,
+    ["green-950"] = 0x052E16,
 
     ["emerald-50"] = 0xECFDF5,
     ["emerald-100"] = 0xD1FAE5,
@@ -133,6 +144,7 @@ return {
     ["emerald-700"] = 0x047857,
     ["emerald-800"] = 0x065F46,
     ["emerald-900"] = 0x064E3B,
+    ["emerald-950"] = 0x022C22,
 
     ["teal-50"] = 0xF0FDFA,
     ["teal-100"] = 0xCCFBF1,
@@ -144,6 +156,7 @@ return {
     ["teal-700"] = 0x0F766E,
     ["teal-800"] = 0x115E59,
     ["teal-900"] = 0x134E4A,
+    ["teal-950"] = 0x042F2E,
 
     ["cyan-50"] = 0xECFEFF,
     ["cyan-100"] = 0xCFFAFE,
@@ -155,6 +168,7 @@ return {
     ["cyan-700"] = 0x0E7490,
     ["cyan-800"] = 0x155E75,
     ["cyan-900"] = 0x164E63,
+    ["cyan-950"] = 0x083344,
 
     ["sky-50"] = 0xF0F9FF,
     ["sky-100"] = 0xE0F2FE,
@@ -166,6 +180,7 @@ return {
     ["sky-700"] = 0x0369A1,
     ["sky-800"] = 0x075985,
     ["sky-900"] = 0x0C4A6E,
+    ["sky-950"] = 0x082F49,
 
     ["blue-50"] = 0xEFF6FF,
     ["blue-100"] = 0xDBEAFE,
@@ -177,6 +192,7 @@ return {
     ["blue-700"] = 0x1D4ED8,
     ["blue-800"] = 0x1E40AF,
     ["blue-900"] = 0x1E3A8A,
+    ["blue-950"] = 0x172554,
 
     ["indigo-50"] = 0xEEF2FF,
     ["indigo-100"] = 0xE0E7FF,
@@ -188,6 +204,7 @@ return {
     ["indigo-700"] = 0x4338CA,
     ["indigo-800"] = 0x3730A3,
     ["indigo-900"] = 0x312E81,
+    ["indigo-950"] = 0x1E1B4B,
 
     ["violet-50"] = 0xF5F3FF,
     ["violet-100"] = 0xEDE9FE,
@@ -199,6 +216,7 @@ return {
     ["violet-700"] = 0x6D28D9,
     ["violet-800"] = 0x5B21B6,
     ["violet-900"] = 0x4C1D95,
+    ["violet-950"] = 0x2E1065,
 
     ["purple-50"] = 0xFAF5FF,
     ["purple-100"] = 0xF3E8FF,
@@ -210,6 +228,7 @@ return {
     ["purple-700"] = 0x7E22CE,
     ["purple-800"] = 0x6B21A8,
     ["purple-900"] = 0x581C87,
+    ["purple-950"] = 0x3B0764,
 
     ["fuchsia-50"] = 0xFDF4FF,
     ["fuchsia-100"] = 0xFAE8FF,
@@ -221,6 +240,7 @@ return {
     ["fuchsia-700"] = 0xA21CAF,
     ["fuchsia-800"] = 0x86198F,
     ["fuchsia-900"] = 0x701A75,
+    ["fuchsia-950"] = 0x4A044E,
 
     ["pink-50"] = 0xFDF2F8,
     ["pink-100"] = 0xFCE7F3,
@@ -232,6 +252,7 @@ return {
     ["pink-700"] = 0xBE185D,
     ["pink-800"] = 0x9D174D,
     ["pink-900"] = 0x831843,
+    ["pink-950"] = 0x500724,
 
     ["rose-50"] = 0xFFF1F2,
     ["rose-100"] = 0xFFE4E6,
@@ -243,4 +264,6 @@ return {
     ["rose-700"] = 0xBE123C,
     ["rose-800"] = 0x9F1239,
     ["rose-900"] = 0x881337,
+    ["rose-950"] = 0x4C0519,
+
 }

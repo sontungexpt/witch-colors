@@ -1,10 +1,15 @@
 --- HSL/HSLA parser.
 ---
---- Supports:
+--- Supported formats:
 ---   hsl(120 100% 50%)
 ---   hsla(120, 100%, 50%, 0.5)
 ---   hsl(0.5turn 80% 50% / 50%)
 ---   hsl(none 50% 50%)
+---
+--- Exports:
+---   pattern -> string[]
+---   resolve(parser, match) -> mark|nil
+---   parse_color(value) -> color|nil
 
 local str_match = string.match
 local str_sub = string.sub

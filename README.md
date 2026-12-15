@@ -171,6 +171,32 @@ Global alternative:
 vim.lsp.document_color.enable(false)
 ```
 
+## blink.cmp integration
+
+```lua
+require("blink.cmp").setup({
+  completion = {
+    menu = {
+      draw = {
+        components = {
+          kind_icon = require("witch-colors").blink_kind_icon(),
+        },
+      },
+    },
+  },
+})
+```
+
+For nvim-cmp:
+
+```lua
+require("cmp").setup({
+  formatting = {
+    format = require("witch-colors").format,
+  },
+})
+```
+
 ## Troubleshooting
 
 - **No colors shown:** make sure `setup()` is called and the filetype is supported/enabled.

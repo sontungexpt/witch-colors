@@ -1,3 +1,5 @@
+--- Shared helpers for HSL parsers (hue/unit conversion, clamping, color build).
+
 local min, max = math.min, math.max
 local hsl_to_marked = require("witch-colors.util.converters").hsl_to_marked
 

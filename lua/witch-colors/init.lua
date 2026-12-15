@@ -48,4 +48,19 @@ function M.invalidate(bufnr, first_row, last_row)
     require("witch-colors.lifecycle").invalidate(bufnr, first_row, last_row)
 end
 
+---Format a completion item with a color swatch (blink.cmp / nvim-cmp).
+---@param entry any
+---@param item table
+---@return table
+function M.format(entry, item)
+	return require("witch-colors.util.cmp").format(entry, item)
+end
+
+---blink.cmp `kind_icon` component with color swatch support.
+---@param opts? { icon_gap?: string }
+---@return table
+function M.blink_kind_icon(opts)
+	return require("witch-colors.util.cmp").blink_kind_icon(opts)
+end
+
 return M

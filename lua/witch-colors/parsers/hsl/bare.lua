@@ -1,10 +1,15 @@
---- Bare HSL/HSLA parser (CSS custom property values).
+--- Bare HSL/HSLA parser (CSS custom property declaration values).
 ---
---- Supports:
+--- Supported formats:
 ---   --primary: 240 100% 50%;
 ---   --accent: -120 50% 40%;
 ---   --overlay: 240 100% 50% / 0.5;
 ---   --overlay: 240 100% 50% / 50%;
+---
+--- Exports:
+---   pattern -> string[]
+---   resolve(parser, match) -> mark|nil
+---   parse_color(value) -> color|nil
 
 local str_byte = string.byte
 local str_sub = string.sub

@@ -1,11 +1,12 @@
 --- CSS var() usage parser.
 ---
---- Supports:
----   color: var(--brand);
----   background: var(--primary);
+--- Supported formats:
+---   var(--name)
+---   var(--name, fallback)  (fallback not resolved; declaration value is used)
 ---
---- Resolves --custom-property values from loaded buffers and imported CSS files
---- (@import "file.css" / url(...), local paths).
+--- Exports:
+---   pattern -> string[]
+---   resolve(parser, match, line, bufnr, row) -> mark|nil
 
 local api = vim.api
 local uv = vim.uv or vim.loop

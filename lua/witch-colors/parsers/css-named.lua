@@ -1,9 +1,12 @@
 --- CSS named color parser.
 ---
---- Supports CSS named colors from the palette (case-insensitive):
+--- Supported formats:
 ---   red
 ---   rebeccapurple
----   RebeccaPurple
+---   RebeccaPurple (case-insensitive)
+---
+--- Exports:
+---   parse(parser, line) -> marks|nil
 
 local str_lower = string.lower
 local str_sub = string.sub

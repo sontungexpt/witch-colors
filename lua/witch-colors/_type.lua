@@ -15,7 +15,7 @@
 
 ---@alias witch-colors.MarkStyle "bg"|"fg"|"swatch"
 
----@class witch-colors.ColorMark
+---@class witch-colors.HLAttrs
 ---@field fg?            witch-colors.Color|"NONE" Foreground color
 ---@field bg?            witch-colors.Color|"NONE" Background color
 ---@field sp?            witch-colors.Color|"NONE" Special/underline color
@@ -35,6 +35,8 @@
 ---@field dim?           boolean
 ---@field blink?         boolean
 ---@field altfont?       boolean
+
+---@class witch-colors.ColorMark : witch-colors.HLAttrs
 ---@field col_start      integer 0-based inclusive byte column
 ---@field col_end        integer 0-based exclusive byte column
 ---@field swatch?        string Swatch symbol to render, e.g. `"■"`
@@ -55,7 +57,7 @@
 ---@field col_end   integer 0-based exclusive end column
 ---@field value     string matched text
 ---@field pattern   string Lua pattern that produced the match
----@field captures? witch-colors.PatternMatch.Captures captures in pattern order
+---@field captures  witch-colors.PatternMatch.Captures captures in pattern order
 
 ---@alias witch-colors.Parser.Pattern string|string[]
 

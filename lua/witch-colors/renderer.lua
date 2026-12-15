@@ -376,10 +376,10 @@ end
 ---   1. The attribute mask.
 ---   2. The values of fg, bg, sp, and blend, when present.
 ---
---- @param mark witch-colors.RowColorMark
+--- @param spec witch-colors.HLAttrs
 --- @return vim.api.keyset.highlight|nil attrs
 --- @return string|nil cache_key
-local function build_hl_attrs(mark)
+local function build_hl_attrs(spec)
     local attrs = {}
     local mask = 0
 
@@ -387,7 +387,7 @@ local function build_hl_attrs(mark)
     local key_values = {}
     local key_count = 0
 
-    for key, value in pairs(mark) do
+    for key, value in pairs(spec) do
         local attr_bit = HL_ATTR_BITS[key]
 
         if attr_bit ~= nil then
@@ -451,10 +451,10 @@ local function build_hl_attrs(mark)
 end
 
 --- Get or define a highlight group for the complete mark.
---- @param mark witch-colors.RowColorMark
+--- @param spec witch-colors.HLAttrs
 --- @return string|nil
-local function ensure_hl_group(mark)
-    local attrs, key = build_hl_attrs(mark)
+local function ensure_hl_group(spec)
+    local attrs, key = build_hl_attrs(spec)
     if not attrs then return nil end
     --- @cast key string
 
@@ -578,6 +578,14 @@ function M.render_many(bufnr, marks)
     for i = 1, #marks do
         draw_mark(bufnr, marks[i])
     end
+end
+
+---Get or create a highlight group for a mark-like color spec.
+---@param spec witch-colors.HLAttrs
+---@return string|nil
+function M.hl_group(spec)
+    sync_normal_bg()
+    return ensure_hl_group(spec)
 end
 
 return M

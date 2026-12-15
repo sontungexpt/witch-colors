@@ -1,11 +1,16 @@
 --- Hex color parser.
 ---
---- Supports:
+--- Supported formats:
 ---   #RRGGBB    #ff5733
 ---   #RRGGBBAA  #ff573380
 ---   0xRRGGBB   0xFF5733
 ---   #RGB       #f53   (config.short = true)
 ---   #RGBA      #f538  (config.short = true)
+---
+--- Exports:
+---   pattern(parser) -> string[]
+---   resolve(parser, match) -> mark|nil
+---   parse_color(value) -> color|nil
 
 local str_byte = string.byte
 local str_sub = string.sub

@@ -1,4 +1,9 @@
 --- Shared utilities for color parsers.
+---
+--- Provides:
+--- - `BYTE`: common ASCII/byte constants
+--- - `is_space` / `skip_space`: CSS whitespace helpers
+--- - `create_buffer_scan()`: per-buffer changedtick-cached scan helper
 
 local M = {}
 

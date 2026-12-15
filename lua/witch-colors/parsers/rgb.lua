@@ -1,12 +1,17 @@
 --- RGB/RGBA parser.
 ---
---- Supports:
+--- Supported formats:
 ---   rgb(255, 0, 0)
 ---   rgba(255, 0, 0, 0.5)
 ---   rgb(255 0 0 / 50%)
 ---   rgb(100% 0% 0%)
 ---
---- Notes: comma/space syntax, % alpha, clamped channels.
+--- Notes: comma/space syntax, percent alpha, clamped channels.
+---
+--- Exports:
+---   pattern -> string[]
+---   resolve(parser, match) -> mark|nil
+---   parse_color(value) -> color|nil
 
 local str_sub = string.sub
 local str_byte = string.byte
