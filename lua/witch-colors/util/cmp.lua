@@ -1,5 +1,3 @@
-local renderer = require("witch-colors.renderer")
-
 local M = {}
 
 ---@type table<string, false|{ hl_group: string }>
@@ -40,7 +38,7 @@ local function color_item(doc)
 	if cached ~= nil then return cached end
 
 	local color = parse_color(doc)
-		local hl_group = color and renderer.hl_group({ fg = color }) or nil
+		local hl_group = color and require("witch-colors.renderer").hl_group({ fg = color }) or nil
 	cached = hl_group and { hl_group = hl_group } or false
 	cache[doc] = cached
 	return cached
