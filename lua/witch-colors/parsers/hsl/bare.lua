@@ -25,7 +25,7 @@ local skip_space = util.skip_space
 -- Captures: (prefix up to colon+spaces)(value)
 local HSL_BARE_PATTERN = "(%-%-[%w_-]+%s*:%s*)([+-]?%.?%d[^;}]*)"
 
----@type witch-colors.Parser
+---@class witch-colors.Parser.HslBare : witch-colors.Parser
 local M = {}
 
 ---Read a signed decimal number.

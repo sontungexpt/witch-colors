@@ -1,19 +1,17 @@
 --- CSS named color parser.
 ---
 --- Supported formats:
----   red
----   rebeccapurple
----   RebeccaPurple (case-insensitive)
+---   red  rebeccapurple  RebeccaPurple (case-insensitive)
 ---
 --- Exports:
----   parse(parser, line) -> marks|nil
+---   parse(parser, line, bufnr, row) -> marks|nil
 
 local str_lower = string.lower
 local str_sub = string.sub
 local str_find = string.find
 local PALETTE = require("witch-colors.palette.css")
 
----@type witch-colors.Parser
+---@class witch-colors.Parser.CssNamed : witch-colors.Parser
 local M = {}
 
 -- Min-length 3 in pattern; max-length 20 checked before lookup.

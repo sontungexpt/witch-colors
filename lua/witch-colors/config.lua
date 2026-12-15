@@ -50,12 +50,27 @@ local SGR_FILETYPES = {
     zsh = true,
 }
 
+local TEX_FILETYPES = {
+    tex = true,
+    plaintex = true,
+    latex = true,
+    bib = true,
+}
+
 ---Enable for filetypes that commonly contain ANSI/SGR color codes.
 ---@param _ integer
 ---@param filetype string
 ---@return boolean
 local function sgr_enabled(_, filetype)
     return SGR_FILETYPES[filetype] == true
+end
+
+---Enable for LaTeX/TeX filetypes.
+---@param _ integer
+---@param filetype string
+---@return boolean
+local function tex_enabled(_, filetype)
+    return TEX_FILETYPES[filetype] == true
 end
 
 -- ============================================================================
@@ -104,14 +119,56 @@ local config = {
             enabled = css_enabled,
         },
 
+        hwb = {
+            path = "witch-colors.parsers.hwb",
+            priority = 5,
+            enabled = css_script_enabled,
+        },
+
+        lab = {
+            path = "witch-colors.parsers.lab",
+            priority = 5,
+            enabled = css_script_enabled,
+        },
+
+        lch = {
+            path = "witch-colors.parsers.lch",
+            priority = 5,
+            enabled = css_script_enabled,
+        },
+
+        oklab = {
+            path = "witch-colors.parsers.oklab",
+            priority = 5,
+            enabled = css_script_enabled,
+        },
+
+        oklch = {
+            path = "witch-colors.parsers.oklch",
+            priority = 5,
+            enabled = css_script_enabled,
+        },
+
+        hsluv = {
+            path = "witch-colors.parsers.hsluv",
+            priority = 5,
+            enabled = css_script_enabled,
+        },
+
         css_named = {
             path = "witch-colors.parsers.css-named",
             enabled = css_enabled,
             priority = 6,
         },
 
-        var_usage = {
-            path = "witch-colors.parsers.var-usage",
+        xcolor = {
+            path = "witch-colors.parsers.xcolor",
+            enabled = tex_enabled,
+            priority = 6,
+        },
+
+        variables = {
+            path = "witch-colors.parsers.variables",
             enabled = css_script_enabled,
             priority = 8,
         },
@@ -143,8 +200,6 @@ local config = {
         },
     },
 
-    -- Event/cache-driven providers (e.g. LSP). Providers must keep their own
-    -- cache; `provide()` is called during render for the visible range only.
     providers = {
         lsp = {
             path = "witch-colors.providers.lsp",

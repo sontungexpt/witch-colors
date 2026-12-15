@@ -309,6 +309,7 @@ local function normalize_mark(mark, row)
     local color = mark.color
     local swatch = config.swatch
 
+    --- If the parser is not define accurate fg/bg values and use semantic color then normalize.
     if color ~= nil then
         mark.color = nil
         if style == "swatch" then
@@ -328,13 +329,11 @@ local function normalize_mark(mark, row)
         return mark --[[@as witch-colors.RowColorMark]]
     end
 
-    if style == "swatch" then
-        -- Explicit mark (no semantic color): keep color on swatch, never as background.
-        mark.fg = mark.fg or mark.bg or mark.sp
-        mark.bg = nil
-        mark.swatch = mark.swatch or swatch.text or "■"
-        mark.swatch_side = mark.swatch_side or swatch.side or "left"
-    end
+    -- The parser defines its own so keep it as is. The style in the config is doesn't matter.
+    -- The hl attributes from parser is prioritized over the style in the config.
+    -- Because some color have both fg/bg values so if we just support global color it can not describe the color accurately.
+    -- For example sgr color has both fg/bg values so if we just support global color it can not describe it accurately.
+    -- Exp: \x1b[38;2;255;0;0;48;2;0;0;0m (Red text on black background)\x1b[0m
 
     return mark --[[@as witch-colors.RowColorMark]]
 end

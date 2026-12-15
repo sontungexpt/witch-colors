@@ -860,8 +860,8 @@ end
 -- Parser source
 -- ============================================================================
 
----@type witch-colors.Parser
-return {
+---@class witch-colors.Parser.AnsiSgr : witch-colors.Parser
+local M = {
 	pattern = function(parser)
 		if read_config(parser).raw_c1 then
 			return PATTERNS_WITH_RAW_C1
@@ -900,3 +900,5 @@ return {
 		}
 	end,
 }
+
+return M

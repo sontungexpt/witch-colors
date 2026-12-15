@@ -1,0 +1,25 @@
+% witch-colors xcolor parser test
+\documentclass{article}
+\usepackage{xcolor}
+
+\begin{document}
+
+% Basic xcolor mixes
+\textcolor{red!50}{red!50 (50% red + white)}
+\textcolor{blue!20}{blue!20}
+\textcolor{green!75!black}{green!75!black}
+
+% Chained mixes
+\textcolor{red!75!green}{red!75!green}
+\textcolor{red!75!green!50!blue}{red!75!green!50!blue}
+
+% Common LaTeX usage
+\colorlet{mywarn}{orange!80!black}
+\colorlet{mysoft}{cyan!20}
+\fcolorbox{black!60}{yellow!20}{boxed text}
+
+% Named colors (from css-named parser in other filetypes) are not the target here;
+% xcolor mixes should be highlighted:
+gray!30  purple!60!black  teal!40!white
+
+\end{document}

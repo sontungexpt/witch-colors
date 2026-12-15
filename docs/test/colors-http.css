@@ -1,0 +1,15 @@
+/* Test: HTTP @import (serve docs/test over HTTP first)
+ *
+ * Start a local server from docs/test:
+ *   python3 -m http.server 8765 --bind 127.0.0.1
+ *
+ * Then open this file in Neovim with witch-colors enabled.
+ * The vars below should resolve after async fetch completes.
+ */
+@import url("http://127.0.0.1:8765/http-vars.css");
+
+.http-import-demo {
+  color: var(--http-brand);
+  background: var(--http-accent);
+  border-color: var(--http-ok);
+}

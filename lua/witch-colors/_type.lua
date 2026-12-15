@@ -67,12 +67,11 @@
 ---@alias witch-colors.Parser.Priority integer|fun(bufnr: integer): integer|nil
 
 --- Parser implementation callbacks (can be lazy-loaded via `path`).
----@class witch-colors.Parser
----@field parse?       fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil
----@field pattern?     witch-colors.Parser.Pattern|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.Parser.Pattern|nil
----@field resolve?     fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil
----@field parse_color? fun(value: string): witch-colors.Color|nil Optional value parser (custom API, used by other parsers like var-usage)
----@field [string]      any Custom parser API
+--- Parsers may expose additional custom APIs via module fields.
+---@class witch-colors.Parser: { [string]: any }
+---@field parse?   fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil
+---@field pattern? witch-colors.Parser.Pattern|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.Parser.Pattern|nil
+---@field resolve? fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil
 
 --- Parser config entry (keyed in `config.parsers`).
 ---@generic C : table

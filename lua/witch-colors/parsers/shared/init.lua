@@ -127,4 +127,58 @@ do
 	end
 end
 
+---Parse a number token, optionally with trailing `%`.
+---@param tok string|nil
+---@return number|nil value
+---@return boolean is_percent
+local function parse_number_token(tok)
+	if type(tok) ~= "string" then return nil, false end
+	local n = tok:match("^([%+%-]?%d*%.?%d+)%%$")
+	if n then return tonumber(n), true end
+	n = tok:match("^([%+%-]?%d*%.?%d+)$")
+	if n then return tonumber(n), false end
+	return nil, false
+end
+
+M.parse_number_token = parse_number_token
+
+---Split function params into tokens (space/comma/slash separated).
+---@param body string
+---@return string[]
+local function split_params(body)
+	local t = {}
+	local n = 0
+	for x in body:gmatch("[^%s/(),]+") do
+		n = n + 1
+		t[n] = x
+	end
+	return t
+end
+
+M.split_params = split_params
+
+---Parse optional alpha token (number or percent).
+---@param tok string|nil
+---@return number|nil alpha
+---@return boolean ok
+local function parse_alpha(tok)
+	if tok == nil then return nil, true end
+	local a, ap = parse_number_token(tok)
+	if not a then return nil, false end
+	return ap and (a / 100) or a, true
+end
+
+M.parse_alpha = parse_alpha
+
+---Build a semantic color mark from a parser match.
+---@param color witch-colors.Color|nil
+---@param match witch-colors.PatternMatch
+---@return witch-colors.SemanticColorMark|nil
+local function color_mark(color, match)
+	if not color then return nil end
+	return { color = color, col_start = match.col_start, col_end = match.col_end }
+end
+
+M.color_mark = color_mark
+
 return M

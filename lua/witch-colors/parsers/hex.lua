@@ -19,7 +19,7 @@ local tonumber = tonumber
 ---@class witch-colors.parsers.hex.Config
 ---@field short? boolean Also match short #RGB/#RGBA forms (default: false)
 
----@type witch-colors.Parser
+---@class witch-colors.Parser.Hex : witch-colors.Parser
 local M = {}
 
 local HEX_0X = "%f[%w]0[xX]%x%x%x%x%x%x%f[^%w_-]"

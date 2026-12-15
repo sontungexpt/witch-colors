@@ -20,7 +20,7 @@ local tonumber = tonumber
 
 local huge = math.huge
 
-local converters = require("witch-colors.util.converters")
+local converters = require("witch-colors.util.convert.rgb")
 local rgb_to_marked = converters.rgb_to_marked
 local rgba_to_marked = converters.rgba_to_marked
 
@@ -361,7 +361,7 @@ end
 -- Source
 -- ============================================================================
 
---- @type witch-colors.Parser
+---@class witch-colors.Parser.Rgb : witch-colors.Parser
 local M = {}
 
 M.pattern = { RGB_PATTERN }

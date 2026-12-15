@@ -2,7 +2,7 @@
 
 Highlight color values in Neovim as you edit. Put your cursor on a line with a color and `witch-colors` shows the actual color inline.
 
-It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwind classes, CSS variables, ANSI/SGR codes, and optional LSP document colors.
+It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwind classes, CSS variables, xcolor (LaTeX) mixes, ANSI/SGR codes, and optional LSP document colors.
 
 Easy to use, easy to configure, easy to extend.
 
@@ -15,7 +15,7 @@ Easy to use, easy to configure, easy to extend.
 ## Features
 
 - 🎨 **Inline preview** — shows the actual color as you type (`bg`, `fg`, or `swatch`)
-- 🔎 **Common formats** — `#hex`, `rgb()`/`rgba()`, `hsl()`/`hsla()`, CSS named colors, Tailwind classes, CSS `var(...)`, ANSI/SGR
+- 🔎 **Common formats** — `#hex`, `rgb()`/`rgba()`, `hsl()`/`hsla()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, CSS `var(...)` / Sass `$var`, ANSI/SGR
 - 🧠 **Smart by default** — parsers enable only where they make sense (CSS/JS/TS, logs, etc.)
 - 🔌 **LSP colors** — optional `documentColor` provider support
 - 🧩 **Extensible** — add custom parsers or providers in `setup()`
@@ -119,6 +119,13 @@ require("witch-colors").setup({
       priority = 5,
     },
 
+    hwb   = { path = "witch-colors.parsers.hwb",   enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
+    lab   = { path = "witch-colors.parsers.lab",   enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
+    lch   = { path = "witch-colors.parsers.lch",   enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
+    oklab = { path = "witch-colors.parsers.oklab", enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
+    oklch = { path = "witch-colors.parsers.oklch", enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
+    hsluv = { path = "witch-colors.parsers.hsluv", enabled = function(_, ft) return ft == "css" or ft == "scss" or ft == "sass" or ft == "less" or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro" or ft == "javascript" or ft == "javascriptreact" or ft == "typescript" or ft == "typescriptreact" end, priority = 5 },
+
     css_named = {
       path = "witch-colors.parsers.css-named",
       enabled = function(_, ft) -- css-like filetypes
@@ -128,8 +135,16 @@ require("witch-colors").setup({
       priority = 6,
     },
 
-    var_usage = {
-      path = "witch-colors.parsers.var-usage",
+    xcolor = {
+      path = "witch-colors.parsers.xcolor",
+      enabled = function(_, ft) -- LaTeX/TeX filetypes
+        return ft == "tex" or ft == "plaintex" or ft == "latex" or ft == "bib"
+      end,
+      priority = 6,
+    },
+
+    variables = {
+      path = "witch-colors.parsers.variables",
       enabled = function(_, ft) -- same as rgb
         return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
           or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
@@ -230,12 +245,19 @@ require("witch-colors").setup({
 
 ## Parser or provider?
 
-- Use a **parser** when the color is written in the buffer text (hex/rgb/tokens/classes/etc.).
-- Use a **provider** when colors come from an external/async source (LSP, CLI, cache, network, computed data).
+- Use a **parser** when the color is written in the buffer text (hex/rgb/tokens/classes/variables/etc.).
+- Use a **provider** when colors come from an external source that returns positioned color ranges/items (LSP `documentColor`, CLI/tool output, generated data).
+
+**Async note (important):**
+- `provide()` / parser `resolve()` / `parse()` are called during rendering and should return quickly (usually from cache).
+- Both **parsers and providers** can support async work: fetch/read in background, cache the result, then call `require("witch-colors").invalidate(bufnr, first_row, last_row)` (or whole buffer) to refresh.
+- Use a provider when the source already gives color *ranges*. Use a parser when you need to *detect/parse text* in lines.
 
 ## Custom parsers
 
-A parser is a plain Lua table. Add it under a key in `parsers`:
+A parser is a plain Lua table. Add it under a key in `parsers`.
+
+Parsers run on buffer text (sync path). If a parser needs file/network/CLI data, do that work asynchronously in the background, cache it, and call `require("witch-colors").invalidate(bufnr)` when ready.
 
 ```lua
 require("witch-colors").setup({
@@ -308,7 +330,7 @@ end
 
 ## Custom providers
 
-Use a provider when colors come from an external/async source (LSP, CLI, cache, generated data), not plain text matching.
+Use a provider when colors come from an external source that returns positioned color ranges/items (LSP, CLI, cache, generated data), not plain text matching.
 
 ```lua
 require("witch-colors").setup({
