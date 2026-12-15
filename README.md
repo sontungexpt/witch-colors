@@ -14,12 +14,12 @@ Easy to use, easy to configure, easy to extend.
 
 ## Features
 
-- 🎨 **Inline preview** — shows the actual color as you type (`bg`, `fg`, or `swatch`)
-- 🔎 **Common formats** — `#hex`, `rgb()`/`rgba()`, `hsl()`/`hsla()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, CSS `var(...)` / Sass `$var`, ANSI/SGR
-- 🧠 **Smart by default** — parsers enable only where they make sense (CSS/JS/TS, logs, etc.)
-- 🔌 **LSP colors** — optional `documentColor` provider support
-- 🧩 **Extensible** — add custom parsers or providers in `setup()`
-- 🧰 **Completion helpers** — built-in `blink.cmp` / `nvim-cmp` color swatch integration
+- 🎨 **Inline color preview** — show real colors as you type (`swatch`, `fg`, or `bg`)
+- 🔎 **Wide format support** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, LaTeX `xcolor` mixes (`red!50`)
+- 🧩 **CSS/Sass variables** — resolves `var(--name)` and `$name` by real source flow (current file + `@import`/`@use`/`@forward`), with async cached file/HTTP imports
+- 🧠 **Smart defaults** — parsers/providers run only where they make sense (filetype-aware `enabled`, per-buffer control)
+- 🔌 **LSP document colors** — optional provider (use this instead of Neovim built-in `vim.lsp.document_color`)
+- 🛠️ **Extensible + integration-ready** — add custom parsers/providers, `invalidate()` for async updates, and built-in `blink.cmp` / `nvim-cmp` helpers
 
 ## Requirements
 
@@ -247,6 +247,30 @@ require("witch-colors").setup({
 - Both **parsers and providers** can support async work: fetch/read in background, cache the result, then call `require("witch-colors").invalidate(bufnr, first_row, last_row)` (or whole buffer) to refresh.
 - Use a provider when the source already gives color *ranges*. Use a parser when you need to *detect/parse text* in lines.
 
+## Built-in parsers
+
+**Filetype groups used by defaults**
+- **CSS-like:** `css`, `scss`, `sass`, `less`, `stylus`, `html`, `vue`, `svelte`, `astro`, `php`
+- **+ Script:** CSS-like + `javascript`, `javascriptreact`, `typescript`, `typescriptreact`, `mdx`
+
+| Parser | Matches | Default `enabled` | Notes |
+| --- | --- | --- | --- |
+| `hex` | `#RGB`/`#RGBA` (short, opt-in), `#RRGGBB`/`#RRGGBBAA`, `0xRRGGBB` | `true` | Set `config.short = true` for `#RGB/#RGBA` |
+| `rgb` | `rgb()` / `rgba()` | CSS-like + Script | Comma/space syntax, `%` alpha |
+| `hsl` | `hsl()` / `hsla()` | CSS-like + Script | Supports modern syntax |
+| `hsl_bare` | `--name: 210 50% 40% / .5;` | CSS-like filetypes | Bare HSL in custom property values |
+| `hwb` | `hwb()` | CSS-like + Script |  |
+| `lab` | `lab()` | CSS-like + Script |  |
+| `lch` | `lch()` | CSS-like + Script |  |
+| `oklab` | `oklab()` | CSS-like + Script |  |
+| `oklch` | `oklch()` | CSS-like + Script |  |
+| `hsluv` | `hsluv()` | CSS-like + Script |  |
+| `css_named` | `red`, `rebeccapurple`, ... | CSS-like filetypes | Case-insensitive |
+| `xcolor` | `red!50`, `blue!20!black` | `tex`, `plaintex`, `latex`, `bib` | LaTeX xcolor mix syntax |
+| `variables` | `var(--name)`, `$name` | CSS-like + Script | Follows real source flow; async cached local/HTTP `@import`/`@use`/`@forward` |
+| `sgr` | ANSI/SGR escape codes | `log`, `text`, `conf`, `config`, `sh`, `bash`, `zsh`, `fish` | Foreground/background/underline colors |
+| `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.{json,lua}` colors (async, cached) |
+
 ## Custom parsers
 
 A parser is a plain Lua table. Add it under a key in `parsers`.
@@ -327,6 +351,12 @@ end
   (witch-colors reads these before loading the module)
 - **In the lazy module file (optional here):** `parse`, `pattern`, `resolve`, and your custom methods (e.g. `parse_color`)  
   (loaded only when needed)
+
+## Built-in providers
+
+| Provider | Source | Default `enabled` | Notes |
+| --- | --- | --- | --- |
+| `lsp` | LSP `textDocument/documentColor` | `false` | Enable with `providers.lsp.enabled = true`; async, visible-range requests, cached |
 
 ## Custom providers
 
