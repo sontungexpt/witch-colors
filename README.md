@@ -8,10 +8,12 @@ Easy to use, easy to configure, easy to extend.
 
 ## Features
 
-- 🎨 **Inline color preview** — see colors while typing (`bg`, `fg`, or `swatch`)
-- 🔎 **Built-in parsers** — hex, RGB/RGBA, HSL/HSLA, CSS named colors, Tailwind, `var(...)`, ANSI/SGR
-- 🧩 **Custom parsers/providers** — add your own matcher or external color source
-- ⚡ **Simple setup** — works after `setup()`, with sensible defaults
+- 🎨 **Inline preview** — shows the actual color as you type (`bg`, `fg`, or `swatch`)
+- 🔎 **Common formats** — `#hex`, `rgb()`/`rgba()`, `hsl()`/`hsla()`, CSS named colors, Tailwind classes, CSS `var(...)`, ANSI/SGR
+- 🧠 **Smart by default** — parsers enable only where they make sense (CSS/JS/TS, logs, etc.)
+- 🔌 **LSP colors** — optional `documentColor` provider support
+- 🧩 **Extensible** — add custom parsers or providers in `setup()`
+- 🧰 **Completion helpers** — built-in `blink.cmp` / `nvim-cmp` color swatch integration
 
 ## Requirements
 
@@ -23,7 +25,7 @@ Easy to use, easy to configure, easy to extend.
 -- lazy.nvim
 {
   "sontungexpt/witch-colors",
-  event = "VeryLazy",
+  lazy = false, -- Already lazy by default designed
   opts = {}, -- passed to require("witch-colors").setup()
 }
 ```
@@ -318,18 +320,15 @@ require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- re-render r
 
 ## LSP document colors
 
-If you enable `providers.lsp` and also use Neovim's built-in `vim.lsp.document_color`, you may see duplicate highlights.
+`witch-colors` disables Neovim's built-in `vim.lsp.document_color` by default (on `LspAttach`), so you don't get duplicate highlights.
 
-Disable Neovim's built-in one:
+If you want LSP colors, enable the built-in provider. It will help you use LSP document colors better and consistent with plugin instead of give you strange highlighting:
 
 ```lua
-vim.api.nvim_create_autocmd("LspAttach", {
-  callback = function(args)
-    local dc = vim.lsp.document_color
-    if dc and dc.enable then
-      dc.enable(false, { bufnr = args.buf })
-    end
-  end,
+require("witch-colors").setup({
+  providers = {
+    lsp = { enabled = true },
+  },
 })
 ```
 

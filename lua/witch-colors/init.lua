@@ -57,12 +57,8 @@ function M.cmp_format(entry, item)
 end
 
 ---blink.cmp `kind_icon` component with color swatch support.
----@param opts? { icon_gap?: string }
 ---@return table
-function M.blink_kind_icon(opts)
-	opts = opts or {}
-	local icon_gap = opts.icon_gap
-
+function M.blink_kind_icon()
 	return {
 		text = function(ctx)
 			local icon = ctx.kind_icon
@@ -72,7 +68,7 @@ function M.blink_kind_icon(opts)
 					icon = color.abbr
 				end
 			end
-			return icon .. (icon_gap or ctx.icon_gap or "")
+			return icon .. (ctx.icon_gap or "")
 		end,
 		highlight = function(ctx)
 			local hl = "BlinkCmpKind" .. (ctx.kind or "")
