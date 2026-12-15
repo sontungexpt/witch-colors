@@ -67,10 +67,13 @@ function M.install_vim_stub(opts)
 		for i = 1, #lines do out[i] = lines[i] end
 		return out
 	end
+	vim.api.nvim_buf_get_changedtick = vim.api.nvim_buf_get_changedtick or function() return 1 end
 	vim.api.nvim_get_option_value = vim.api.nvim_get_option_value or function(name)
 		if name == "filetype" then return filetype end
 		return nil
 	end
+	vim.api.nvim_create_augroup = vim.api.nvim_create_augroup or function() return 1 end
+	vim.api.nvim_create_autocmd = vim.api.nvim_create_autocmd or function() return 1 end
 
 	vim.uv = vim.uv or {
 		fs_stat = function() return nil end,

@@ -1,19 +1,21 @@
 # witch-colors
 
-Highlight colors in Neovim as you edit.
+Highlight color values in Neovim as you edit. Put your cursor on a line with a color and `witch-colors` shows the actual color inline.
 
-`witch-colors` shows the real color behind values like `#ff5733`, `rgb(...)`, `hsl(...)`, CSS named colors, Tailwind classes, and more.
+It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwind classes, CSS variables, ANSI/SGR codes, and optional LSP document colors.
+
+Easy to use, easy to configure, easy to extend.
 
 ## Features
 
-- See colors inline while typing
-- Multiple styles: background, text color, or swatch
-- Built-in parsers for common color formats
-- Easy to customize: enable/disable parsers or add your own
+- 🎨 **Inline color preview** — see colors while typing (`bg`, `fg`, or `swatch`)
+- 🔎 **Built-in parsers** — hex, RGB/RGBA, HSL/HSLA, CSS named colors, Tailwind, `var(...)`, ANSI/SGR
+- 🧩 **Custom parsers/providers** — add your own matcher or external color source
+- ⚡ **Simple setup** — works after `setup()`, with sensible defaults
 
 ## Requirements
 
-- Neovim 0.10+
+- **Neovim >= 0.10**
 
 ## Installation
 
@@ -22,31 +24,39 @@ Highlight colors in Neovim as you edit.
 {
   "sontungexpt/witch-colors",
   event = "VeryLazy",
-  opts = {},
+  opts = {}, -- passed to require("witch-colors").setup()
 }
 ```
 
 ```lua
--- manual
-require("witch-colors").setup()
+-- vim.pack (Neovim 0.12+)
+-- Note: vim.pack does not call setup() for you.
+vim.pack.add({
+  { src = "https://github.com/sontungexpt/witch-colors" },
+})
+require("witch-colors").setup({})
 ```
 
-## Quick start
+No configuration is required. `opts = {}` uses the defaults and enables the built-in parsers.
+
+## Setup
+
+The smallest working config:
 
 ```lua
-require("witch-colors").setup()
+require("witch-colors").setup({})
 ```
 
 Open a file with colors and they will be highlighted automatically.
 
-## Setup
+### Default config
 
-You only need to pass the options you want to change.
+The defaults are shown below for reference. You only need to include the keys you want to change.
 
 ```lua
 require("witch-colors").setup({
-  -- "bg" | "fg" | "swatch"
-  style = "bg",
+  -- How colors are rendered: "bg" | "fg" | "swatch"
+  style = "swatch",
 
   -- Used when style = "swatch"
   swatch = {
@@ -54,13 +64,112 @@ require("witch-colors").setup({
     side = "left", -- "left" | "right"
   },
 
-  -- Skip buffers you don't want
+  -- Buffers where detection/rendering is skipped.
   excluded = {
-    filetypes = { "NvimTree", "neo-tree", "help" },
-    buftypes = { "terminal" },
+    filetypes = { "NvimTree" },
+    buftypes = {},
+    buffer = nil, -- function(bufnr) return true end
+  },
+
+  -- Built-in parsers.
+  parsers = {
+    hex = {
+      path = "witch-colors.parsers.hex",
+      enabled = true,
+      priority = 1,
+      config = { short = false }, -- set true to support #RGB / #RGBA
+    },
+
+    rgb = {
+      path = "witch-colors.parsers.rgb",
+      enabled = function(_, ft)
+        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
+          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
+          or ft == "javascript" or ft == "javascriptreact"
+          or ft == "typescript" or ft == "typescriptreact"
+      end,
+      priority = 3,
+    },
+
+    hsl = {
+      path = "witch-colors.parsers.hsl",
+      enabled = function(_, ft) -- same as rgb
+        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
+          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
+          or ft == "javascript" or ft == "javascriptreact"
+          or ft == "typescript" or ft == "typescriptreact"
+      end,
+      priority = 4,
+    },
+
+    hsl_bare = {
+      path = "witch-colors.parsers.hsl.bare",
+      enabled = function(_, ft) -- css-like filetypes
+        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
+          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
+      end,
+      priority = 5,
+    },
+
+    css_named = {
+      path = "witch-colors.parsers.css-named",
+      enabled = function(_, ft) -- css-like filetypes
+        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
+          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
+      end,
+      priority = 6,
+    },
+
+    var_usage = {
+      path = "witch-colors.parsers.var-usage",
+      enabled = function(_, ft) -- same as rgb
+        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
+          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
+          or ft == "javascript" or ft == "javascriptreact"
+          or ft == "typescript" or ft == "typescriptreact"
+      end,
+      priority = 8,
+    },
+
+    sgr = {
+      path = "witch-colors.parsers.sgr",
+      enabled = function(_, ft)
+        return ft == "log" or ft == "text" or ft == "conf" or ft == "config"
+          or ft == "sh" or ft == "bash" or ft == "zsh"
+      end,
+      priority = 7,
+      config = {
+        raw_c1 = false,    -- raw 0x9B CSI (can conflict with UTF-8 bytes)
+        legacy_rgb = false, -- non-standard 38:2:R:G:B shorthand
+        mixed_sep = true,   -- mixed form like 38;2:CSID:R:G:B
+        cmy_cmyk = true,    -- convert T.416 CMY/CMYK modes to RGB
+      },
+    },
+
+    tailwind = {
+      path = "witch-colors.parsers.tailwind",
+      enabled = function(_, ft) -- same as rgb
+        return ft == "css" or ft == "scss" or ft == "sass" or ft == "less"
+          or ft == "html" or ft == "vue" or ft == "svelte" or ft == "astro"
+          or ft == "javascript" or ft == "javascriptreact"
+          or ft == "typescript" or ft == "typescriptreact"
+      end,
+      priority = 10,
+    },
+  },
+
+  -- Event/cache-driven providers (visible range only).
+  providers = {
+    lsp = {
+      path = "witch-colors.providers.lsp",
+      enabled = false,
+      priority = 100,
+    },
   },
 })
 ```
+
+> **Updating config:** include only the keys you want to change. Nested tables are merged; lists are replaced, not appended.
 
 ## Common recipes
 
@@ -91,12 +200,12 @@ require("witch-colors").setup({
 })
 ```
 
-### Enable ANSI/SGR colors
+### Disable a parser
 
 ```lua
 require("witch-colors").setup({
   parsers = {
-    sgr = { enabled = true },
+    tailwind = { enabled = false },
   },
 })
 ```
@@ -107,29 +216,6 @@ require("witch-colors").setup({
 require("witch-colors").setup({
   providers = {
     lsp = { enabled = true },
-  },
-})
-```
-
-## Built-in parsers
-
-| Parser | Example | Default |
-|---|---|---|
-| `hex` | `#ff5733`, `#ff5733aa`, `0xFF5733` | enabled |
-| `rgb` | `rgb(255 87 51)`, `rgba(...)` | enabled (CSS/JS/TS) |
-| `hsl` | `hsl(240 100% 50%)` | enabled (CSS/JS/TS) |
-| `hsl_bare` | `--primary: 240 100% 50%;` | enabled (CSS) |
-| `css_named` | `red`, `rebeccapurple` | enabled (CSS) |
-| `tailwind` | `bg-blue-500` | enabled (CSS/JS/TS) |
-| `var_usage` | `var(--primary)` | enabled (CSS/JS/TS) |
-| `sgr` | `\033[31m` | optional |
-
-You can disable a parser:
-
-```lua
-require("witch-colors").setup({
-  parsers = {
-    tailwind = { enabled = false },
   },
 })
 ```
@@ -192,7 +278,9 @@ If your provider updates asynchronously, call:
 require("witch-colors").invalidate(bufnr)
 ```
 
-## blink.cmp / nvim-cmp
+## Completion integration
+
+### blink.cmp
 
 ```lua
 require("blink.cmp").setup({
@@ -208,12 +296,24 @@ require("blink.cmp").setup({
 })
 ```
 
+### nvim-cmp
+
 ```lua
 require("cmp").setup({
   formatting = {
     format = require("witch-colors").cmp_format,
   },
 })
+```
+
+## Lua API
+
+```lua
+require("witch-colors").setup(opts?)   -- start / configure
+require("witch-colors").enable()       -- enable highlighting
+require("witch-colors").disable()      -- disable highlighting
+require("witch-colors").refresh()      -- refresh current window
+require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- re-render range (useful for providers)
 ```
 
 ## LSP document colors
@@ -231,15 +331,6 @@ vim.api.nvim_create_autocmd("LspAttach", {
     end
   end,
 })
-```
-
-## Lua API
-
-```lua
-require("witch-colors").setup()    -- start / configure
-require("witch-colors").enable()   -- enable highlighting
-require("witch-colors").disable()  -- disable highlighting
-require("witch-colors").refresh()  -- refresh current window
 ```
 
 ## License
