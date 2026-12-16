@@ -74,6 +74,8 @@ local config = {
         side = "left",
     },
 
+    extmark_priority = 150,
+
     excluded = {
         filetypes = { "NvimTree" },
         buftypes = {},

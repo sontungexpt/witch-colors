@@ -16,10 +16,12 @@ local nvim_buf_get_extmarks = api.nvim_buf_get_extmarks
 local nvim_buf_del_extmark = api.nvim_buf_del_extmark
 local nvim_buf_clear_namespace = api.nvim_buf_clear_namespace
 
+local M = {}
 
 -- ============================================================================
 -- Constants
 -- ============================================================================
+local DEFAULT_EXTMARK_PRIORITY = 150
 
 local HASH = str_byte("#")
 
@@ -60,8 +62,6 @@ local HL_GROUP_PREFIX = "witch-colors_"
 local NAMESPACE_ID = api.nvim_create_namespace("witch-colors")
 local NORMAL_HL_GROUP_OPTS = { id = api.nvim_get_hl_id_by_name("Normal") }
 local NORMAL_FLOAT_HL_GROUP_OPTS = { id = api.nvim_get_hl_id_by_name("NormalFloat") }
-
-local M = {}
 
 -- ============================================================================
 -- Caches
@@ -519,6 +519,7 @@ local function draw_swatch(bufnr, mark)
         virt_text_pos = "inline",
         virt_text = { { text, hl_group } },
         hl_mode = "combine",
+        priority = mark.extmark_priority or DEFAULT_EXTMARK_PRIORITY,
         strict = false,
     })
 end
@@ -533,6 +534,7 @@ local function draw_span(bufnr, mark)
     nvim_buf_set_extmark(bufnr, NAMESPACE_ID, mark.row, mark.col_start, {
         end_col = mark.col_end,
         hl_group = hl_group,
+        priority = mark.extmark_priority or DEFAULT_EXTMARK_PRIORITY,
         strict = false,
     })
 end

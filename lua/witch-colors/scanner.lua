@@ -5,8 +5,7 @@ local tbl_pack, tbl_sort = table.pack or vim.F.pack_len, table.sort
 local api = vim.api
 local HUGE = math.huge
 
-local Config = require("witch-colors.config")
-local config = Config.current
+local config = require("witch-colors.config").current
 
 local M = {}
 
@@ -293,21 +292,23 @@ end
 ---
 --- @param mark witch-colors.ColorMark|witch-colors.SemanticColorMark|witch-colors.RowColorMark
 --- @param row integer 0-based buffer row
---- @param priority integer
+--- @param priority? integer
+--- @param extmark_priority? integer
 --- @return witch-colors.RowColorMark
-local function normalize_mark(mark, row, priority)
+local function normalize_mark(mark, row, priority, extmark_priority)
     ---@cast mark witch-colors.RowColorMark|witch-colors.SemanticColorMark
     mark.row = mark.row or row
-    mark.priority = mark.priority or priority
+    mark.priority = mark.priority or priority or HUGE
+    mark.extmark_priority = mark.extmark_priority or extmark_priority or config.extmark_priority
 
-    local style = config.style
     local color = mark.color
-    local swatch = config.swatch
 
     --- If the parser is not define accurate fg/bg values and use semantic color then normalize.
     if color ~= nil then
         mark.color = nil
+        local style = config.style
         if style == "swatch" then
+            local swatch = config.swatch
             mark.fg = color
             mark.bg = nil
             mark.swatch = mark.swatch or swatch.text or "■"
@@ -488,6 +489,7 @@ function M.collect_provider_marks(bufnr, first_row, last_row, providers, provide
         local provider = providers[i]
         local provide = provider.provide
         if provide then
+            local extmark_priority = provider.extmark_priority
             local priority = priority_of(provider, bufnr)
             local provided = provide(provider, bufnr, first_row, last_row)
             if provided then
@@ -497,7 +499,7 @@ function M.collect_provider_marks(bufnr, first_row, last_row, providers, provide
                     --- No need to check type of row here to avoid silent error
                     if row >= first_row and row < last_row then
                         mark_count = mark_count + 1
-                        marks[mark_count] = normalize_mark(mark, row, priority)
+                        marks[mark_count] = normalize_mark(mark, row, priority, extmark_priority)
                     end
                 end
             end
@@ -529,6 +531,7 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
         local parse = parser.parse
         local patterns = parser.pattern
         local resolve = parser.resolve
+        local extmark_priority = parser.extmark_priority
 
         local patterns_callable = type(patterns) == "function"
         local priority = priority_of(parser, bufnr)
@@ -544,7 +547,7 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
                         local mark = parsed[i]
                         if mark then
                             mark_count = mark_count + 1
-                            marks[mark_count] = normalize_mark(mark, row, priority)
+                            marks[mark_count] = normalize_mark(mark, row, priority, extmark_priority)
                         end
                     end
                 end
@@ -578,7 +581,7 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
 
                         if mark then
                             mark_count = mark_count + 1
-                            marks[mark_count] = normalize_mark(mark, row, priority)
+                            marks[mark_count] = normalize_mark(mark, row, priority, extmark_priority)
                         end
                     end
                 end

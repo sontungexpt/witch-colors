@@ -39,7 +39,8 @@
 --- @class witch-colors.ColorMark : witch-colors.HLAttrs
 --- @field col_start      integer 0-based inclusive byte column
 --- @field col_end        integer 0-based exclusive byte column
---- @field priority?      integer Lower wins overlap conflicts (default: max)
+--- @field priority?      integer Lower wins overlap conflicts (default: math.huge)
+--- @field extmark_priority? integer Priority for the extmark
 --- @field swatch?        string Swatch symbol to render, e.g. `"■"`
 --- @field swatch_side?   "left"|"right" Position relative to the color range
 
@@ -80,13 +81,15 @@
 --- Parser implementation callbacks (can be lazy-loaded via `path`).
 --- Parsers may expose additional custom APIs via module fields.
 --- @class witch-colors.Parser: { [string]: any }
----
+--- The parser's priority, the mark found by lower priority parsers is use when overlapping.
+--- @field priority? witch-colors.Parser.Priority
+--- The extmark_priority.
+--- @see `vim.api.nvim_buf_set_extmark`
+--- @field extmark_priority? integer
 --- The parser's parse callback, invoked to parse a line.
 --- @field parse?   fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil
----
 --- Static pattern(s) or a callback that generates pattern(s) for a line.
 --- @field pattern? witch-colors.Parser.Pattern|witch-colors.Parser.PatternCallback
----
 --- The parser's resolve callback, invoked when a pattern matches.
 --- @field resolve? fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil
 
@@ -95,7 +98,6 @@
 --- @class witch-colors.ParserSpec<C> : witch-colors.Parser
 --- @field name?     string parser name; defaults to its key in `parsers`
 --- @field enabled?  witch-colors.Parser.Enabled `true`, a filetype list/map, or fun(bufnr, filetype): boolean
---- @field priority? witch-colors.Parser.Priority lower runs first; non-numbers fall back to max
 --- @field config?   C parser-owned options (validate before use)
 --- @field path?     string module whose implementation callbacks are loaded lazily
 
@@ -107,7 +109,6 @@
 --- @class witch-colors.ProviderSpec<C> : witch-colors.Provider
 --- @field name?     string provider name; defaults to its key in `providers`
 --- @field enabled?  witch-colors.Provider.Enabled `true`, a filetype list/map, or fun(bufnr, filetype): boolean
---- @field priority? witch-colors.Provider.Priority
 --- @field config?   C provider-owned options (validate before use)
 --- @field path?     string
 
@@ -117,6 +118,11 @@
 --- their own cache and call `require("witch-colors").invalidate(bufnr, first_row, last_row)`
 --- after updating cached data.
 --- @class witch-colors.Provider
+--- The priority of the provider. Color marks from lower priority providers are used when overlapping.
+--- @field priority? witch-colors.Provider.Priority
+--- The extmark_priority.
+--- @see `vim.api.nvim_buf_set_extmark`
+--- @field extmark_priority? integer
 --- @field attach?  fun(provider: witch-colors.ProviderSpec) Called when the provider resolves as enabled. Not called again while it remains attached.
 --- @field detach?  fun(provider: witch-colors.ProviderSpec) Called when a previously attached provider resolves as disabled.
 --- @field provide? fun(provider: witch-colors.ProviderSpec, bufnr: integer, first_row: integer, last_row: integer): witch-colors.RowColorMark[]|nil Return cached marks for the requested range.
@@ -133,6 +139,7 @@
 --- @class witch-colors.Config
 --- @field style     witch-colors.MarkStyle
 --- @field swatch    witch-colors.Config.Swatch
+--- @field extmark_priority? integer
 --- @field excluded  witch-colors.Config.Excluded
 --- @field parsers   table<string, witch-colors.ParserSpec|false>|false
 --- @field providers table<string, witch-colors.ProviderSpec|false>|false
@@ -140,6 +147,7 @@
 --- @class witch-colors.Options
 --- @field style?     witch-colors.MarkStyle
 --- @field swatch?    witch-colors.Config.Swatch|{ text?: string, side?: "left"|"right" }
+--- @field extmark_priority? integer
 --- @field excluded?  witch-colors.Config.Excluded|{ filetypes?: string[], buftypes?: string[], buffer?: fun(bufnr: integer): boolean|nil }
 --- @field parsers?   table<string, witch-colors.ParserSpec|false>|false
 --- @field providers? table<string, witch-colors.ProviderSpec|false>|false

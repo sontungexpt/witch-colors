@@ -12,6 +12,7 @@ local M = {}
 -- Dependencies
 -- ============================================================================
 
+---@module "witch-colors.renderer"
 local Renderer = {}
 setmetatable(Renderer, {
     __index = function(_, key)
