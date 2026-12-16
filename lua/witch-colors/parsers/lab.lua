@@ -14,13 +14,13 @@ local lab_to_marked = require("witch-colors.util.convert.lab").lab_to_marked
 
 ---@class witch-colors.parsers.Lab : witch-colors.Parser
 local M = {}
-M.pattern = { "[lL][aA][bB]%b()" }
+M.pattern = { "%f[%a][lL][aA][bB](%(%s*[%+%-%d%.][^()]*%))" }
 
----Parse a CIE Lab color string.
----@param value string
+---Parse a CIE Lab color body.
+---@param value string "(L a b / A)"
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
-	local body = str_match(value, "^[lL][aA][bB]%((.+)%)$")
+	local body = str_match(value, "^%((.+)%)$")
 	if not body then return nil end
 
 	local t = vim.split(body, "[%s/(),]+", { trimempty = true })
@@ -41,7 +41,9 @@ end
 
 ---Resolve a Lab match.
 function M.resolve(_, match)
-	local color = M.parse_color(match.value)
+	local body = match.captures[1]
+	---@cast body string
+	local color = M.parse_color(body)
 	if not color then return nil end
 	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end

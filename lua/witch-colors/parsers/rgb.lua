@@ -15,7 +15,7 @@
 
 local str_sub = string.sub
 local str_byte = string.byte
-local str_lower = string.lower
+local str_match = string.match
 local tonumber = tonumber
 
 local huge = math.huge
@@ -24,8 +24,8 @@ local converters = require("witch-colors.util.convert.rgb")
 local rgb_to_marked = converters.rgb_to_marked
 local rgba_to_marked = converters.rgba_to_marked
 
--- Match the complete function name and its balanced parentheses.
-local RGB_PATTERN = "[rR][gG][bB][aA]?%b()"
+-- Match the complete function name and capture its balanced parentheses.
+local RGB_PATTERN = "%f[%a][rR][gG][bB][aA]?(%b())"
 
 local util = require("witch-colors.parsers.shared")
 local BYTE = util.BYTE
@@ -33,8 +33,6 @@ local BYTE = util.BYTE
 -- ============================================================================
 -- Private helpers
 -- ============================================================================
-
-
 
 ---Read one CSS number, optionally followed by `%`.
 ---
@@ -293,46 +291,19 @@ end
 -- RGB(A) parser
 -- ============================================================================
 
----Parse a complete RGB(A) function.
----
----The input must include the function name and both parentheses.
----@param value string
+---Parse an RGB(A) color body.
+---@param value string "(... )"
 ---@return number|nil r
 ---@return number|nil g
 ---@return number|nil b
 ---@return number|nil a
 local function parse_rgb(value)
-    local len = #value
-
-    if len < 5 then
+    local args = str_match(value, "^%((.*)%)$")
+    if not args then
         return nil
     end
 
-    local open_pos = 1
-
-    while open_pos <= len and str_byte(value, open_pos) ~= BYTE.OPEN_ROUND do
-        open_pos = open_pos + 1
-    end
-
-    if open_pos > len or str_byte(value, len) ~= BYTE.CLOSE_ROUND then
-        return nil
-    end
-
-    local name_len = open_pos - 1
-
-    if name_len ~= 3 and name_len ~= 4 then
-        return nil
-    end
-
-    local name = str_lower(str_sub(value, 1, name_len))
-
-    if name ~= "rgb" and name ~= "rgba" then
-        return nil
-    end
-
-    local args = str_sub(value, open_pos + 1, len - 1)
     local pos = util.skip_space(args, 1)
-
     if pos > #args then
         return nil
     end
@@ -366,8 +337,8 @@ local M = {}
 
 M.pattern = { RGB_PATTERN }
 
----Parse an RGB/RGBA color value.
----@param value string
+---Parse an RGB/RGBA color body.
+---@param value string "(... )"
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
 	local r, g, b, a = parse_rgb(value)
@@ -380,7 +351,9 @@ end
 
 ---Resolve an RGB/RGBA match.
 function M.resolve(_, match)
-	local color = M.parse_color(match.value)
+	local body = match.captures[1]
+	---@cast body string
+	local color = M.parse_color(body)
 	if color == nil then return nil end
 	return {
 		color = color,

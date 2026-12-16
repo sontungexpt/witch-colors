@@ -16,3 +16,18 @@ $brand: #ff6600;
     background: var(--brand1, #ffffff);
   }
 }
+
+/* Var fallback cases */
+.fallbacks {
+  /* valid: missing --var uses color fallback */
+  color: var(--missing, hsl(0 100% 50%));
+
+  /* valid: Sass variable fallback ($primary is defined above) */
+  background: var(--missing, $primary);
+
+  /* invalid here: --brand is not defined as a CSS custom property in this file */
+  border-color: var(--missing, var(--brand));
+
+  /* invalid: var() name must be --custom-prop */
+  outline-color: var(hsl(0 100% 50%));
+}

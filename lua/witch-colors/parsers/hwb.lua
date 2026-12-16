@@ -14,13 +14,13 @@ local hwb_to_marked = require("witch-colors.util.convert.hwb").hwb_to_marked
 
 ---@class witch-colors.parsers.Hwb : witch-colors.Parser
 local M = {}
-M.pattern = { "[hH][wW][bB]%b()" }
+M.pattern = { "%f[%a][hH][wW][bB](%(%s*[%+%-%d%.][^()]*%))" }
 
----Parse an HWB color string.
----@param value string
+---Parse an HWB color body.
+---@param value string "(H W B / A)"
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
-	local body = str_match(value, "^[hH][wW][bB]%((.+)%)$")
+	local body = str_match(value, "^%((.+)%)$")
 	if not body then return nil end
 
 	local t = vim.split(body, "[%s/(),]+", { trimempty = true })
@@ -38,7 +38,9 @@ end
 
 ---Resolve an HWB match.
 function M.resolve(_, match)
-	local color = M.parse_color(match.value)
+	local body = match.captures[1]
+	---@cast body string
+	local color = M.parse_color(body)
 	if not color then return nil end
 	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end

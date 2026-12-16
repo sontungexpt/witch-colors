@@ -14,13 +14,13 @@ local oklch_to_marked = require("witch-colors.util.convert.oklab").oklch_to_mark
 
 ---@class witch-colors.parsers.Oklch : witch-colors.Parser
 local M = {}
-M.pattern = { "[oO][kK][lL][cC][hH]%b()" }
+M.pattern = { "%f[%a][oO][kK][lL][cC][hH](%(%s*[%+%-%d%.][^()]*%))" }
 
----Parse an OKLCH color string.
----@param value string
+---Parse an OKLCH color body.
+---@param value string "(L C H / A)"
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
-	local body = str_match(value, "^[oO][kK][lL][cC][hH]%((.+)%)$")
+	local body = str_match(value, "^%((.+)%)$")
 	if not body then return nil end
 
 	local t = vim.split(body, "[%s/(),]+", { trimempty = true })
@@ -43,7 +43,9 @@ end
 
 ---Resolve an OKLCH match.
 function M.resolve(_, match)
-	local color = M.parse_color(match.value)
+	local body = match.captures[1]
+	---@cast body string
+	local color = M.parse_color(body)
 	if not color then return nil end
 	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end

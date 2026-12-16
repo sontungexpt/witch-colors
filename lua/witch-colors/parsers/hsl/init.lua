@@ -22,7 +22,7 @@ local util = require("witch-colors.parsers.shared")
 local shared = require("witch-colors.parsers.hsl.shared")
 local BYTE = util.BYTE
 
-local HSL_PATTERNS = { "[hH][sS][lL][aA]?%b()" }
+local HSL_PATTERNS = { "%f[%a][hH][sS][lL][aA]?(%b())" }
 
 ---@class witch-colors.parsers.Hsl : witch-colors.Parser
 local M = {}
@@ -131,18 +131,15 @@ local function tokenize(body)
 	return tokens, seps
 end
 
----Parse an HSL/HSLA function string.
----@param value string
+---Parse an HSL/HSLA function body.
+---@param value string "(... )"
 ---@return number|nil h
 ---@return number|nil s
 ---@return number|nil l
 ---@return number|nil alpha
 local function parse_hsl(value)
-	local name, body = str_match(value, "^%s*([%a]+)%(([^()]*)%)%s*$")
-	if not name or not body then return nil end
-
-	name = str_lower(name)
-	if name ~= "hsl" and name ~= "hsla" then return nil end
+	local body = str_match(value, "^%(([^()]*)%)%s*$")
+	if not body then return nil end
 
 	local tokens, seps = tokenize(body)
 	if not tokens or not seps then return nil end
@@ -183,8 +180,8 @@ end
 
 M.pattern = HSL_PATTERNS
 
----Parse an HSL/HSLA color value.
----@param value string
+---Parse an HSL/HSLA color body.
+---@param value string "(... )"
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
 	local h, s, l, alpha = parse_hsl(value)
@@ -194,7 +191,9 @@ end
 
 ---Resolve an HSL/HSLA match.
 function M.resolve(_, match)
-	local color = M.parse_color(match.value)
+	local body = match.captures[1]
+	---@cast body string
+	local color = M.parse_color(body)
 	if color == nil then return nil end
 	return {
 		color = color,

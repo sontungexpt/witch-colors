@@ -1,27 +1,29 @@
 --- CSS custom property and Sass/SCSS variable usage parser.
 ---
---- Supported:
----   var(--name)
----   var(--name, fallback)
----     Resolves --name first and uses the fallback when no declaration is found.
----     Supports colors, Sass variable references and nested var() fallbacks.
----   $name
----     Resolves a Sass/SCSS variable, following direct variable references.
+--- Supported cases:
+---   var(--name)                     -- CSS custom property
+---   var(--name, #fff)               -- literal color fallback
+---   var(--name, red)                -- named color fallback
+---   var(--name, rgb(255 0 0))       -- function color fallback
+---   var(--name, $brand)             -- Sass variable fallback
+---   var(--name, #{$brand})          -- Sass interpolation fallback
+---   var(--name, var(--other))       -- nested var() fallback
+---   $name                           -- Sass/SCSS variable usage
 ---
---- Variable handling:
----   - CSS custom properties (`--name`) and Sass variables (`$name`)
----     are stored and resolved independently.
----   - Original variable prefixes are preserved.
----   - Sass interpolation (#{$name}) is supported in declaration values.
+--- Resolution behavior:
+---   - Resolves `--name` / `$name` independently (prefixes are not mixed).
+---   - `var(--name, fallback)` uses fallback only when `--name` is missing.
+---   - Declared but unsupported values are NOT treated as missing (fallback not used).
+---   - Sass direct references are followed (`$a: $b; $b: #abc;`).
+---   - Sass interpolation in declarations is supported (`#{$name}`).
 ---   - Circular Sass references return nil.
----   - A declared but unsupported value is not treated as a missing variable.
 ---
---- Fallback handling:
----   - Supports named colors, hex colors and supported color functions.
----   - Supports direct Sass references in var() arguments.
----   - Supports Sass interpolation and nested var() fallbacks.
----   - Only missing declarations trigger the parser's fallback resolution.
----   - Arbitrary CSS expressions are not evaluated.
+--- Fallback supports:
+---   - Named colors, hex, and supported color functions.
+---   - Direct Sass references (`$name`) in var() arguments.
+---   - Nested `var()` fallbacks.
+---   - Sass interpolation fallbacks (`#{$name}`).
+---   - Arbitrary CSS expressions are NOT evaluated.
 ---
 --- Resolution:
 ---   1. Current buffer.
@@ -227,15 +229,14 @@ local function resolve_color_value(value, allow_sass_ref)
         return named, nil
     end
 
-    local fn = str_match(lower, "^(%a+)%(")
+    local fn, body = str_match(lower, "^(%a+)(%b())")
     local parser = fn and color_parsers[fn]
-
-    if parser then
-        return parser.parse_color(lower), nil
+    if parser and body then
+        return parser.parse_color(body), nil
     end
 
     -- Only evaluate direct Sass references in Sass expressions.
-    if allow_sass_ref and str_find(value, "^%$[%a_][%w_-]*$") then
+    if allow_sass_ref and str_byte(lower, 1) == BYTE.DOLLAR and str_find(value, "^%$[%a_][%w_-]*$") then
         return nil, value
     end
 

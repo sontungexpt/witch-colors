@@ -57,3 +57,20 @@
   stroke: oklch(62.8% 0.2577 29.23);
   accent-color: hsluv(12.177 100% 53.237%);
 }
+
+/* Var fallback cases */
+.fallbacks {
+  /* valid: missing --var uses color fallback */
+  color: var(--missing, hsl(0 100% 50%));
+  background: var(--missing, rgb(255 0 0));
+  border-color: var(--missing, oklch(62.8% 0.2577 29.23));
+
+  /* valid: nested var() fallback resolves to --brand */
+  outline-color: var(--missing, var(--brand));
+
+  /* invalid here: $brand is Sass-only and not defined in this CSS file */
+  fill: var(--missing, $brand);
+
+  /* invalid: var() name must be --custom-prop */
+  stroke: var(hsl(0 100% 50%));
+}
