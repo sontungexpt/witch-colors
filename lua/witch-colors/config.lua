@@ -166,7 +166,7 @@ local config = {
             priority = 6,
         },
 
-        variables = {
+        var = {
             path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
             priority = 8,

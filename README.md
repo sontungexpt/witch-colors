@@ -177,8 +177,8 @@ require("witch-colors").setup({
       priority = 6,
     },
 
-    variables = {
-      path = "witch-colors.parsers.variables",
+    var = {
+      path = "witch-colors.parsers.var",
       enabled = css_and_js_enabled,
       priority = 8,
     },
@@ -311,7 +311,7 @@ require("witch-colors").setup({
 | `css_named` | `red`, `rebeccapurple`, ... | CSS-like filetypes | Case-insensitive |
 | `xcolor` | `red!50`, `blue!20!black` | `tex`, `plaintex`, `latex`, `bib` | LaTeX xcolor mix syntax |
 | `mix` | `mix(#fff, #000, 50%)` | `scss`, `sass`, `less`, `stylus` | Sass/Less/Stylus color blend |
-| `variables` | `var(--name)`, `$name` | CSS-like + Script | Follows real source flow; async cached local/HTTP `@import`/`@use`/`@forward` |
+| `variables` | `var(--name)`, `$name` | CSS-like + Script | Resolves `--var`/`$sass` refs (fallbacks, nested `var()`, interpolation); async cached local/HTTP `@import`/`@use`/`@forward` |
 | `sgr` | ANSI/SGR escape codes | `log`, `text`, `conf`, `config`, `sh`, `bash`, `zsh`, `fish` | Foreground/background/underline colors |
 | `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.json` colors (async, cached) |
 
@@ -491,7 +491,7 @@ require("witch-colors").setup(opts?)   -- start / configure
 require("witch-colors").enable()       -- enable highlighting
 require("witch-colors").disable()      -- disable highlighting
 require("witch-colors").refresh()      -- refresh current window
-require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- re-render buffer/range (visible rows only)
+require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- mark buffer/range dirty
 ```
 
 ## LSP document colors

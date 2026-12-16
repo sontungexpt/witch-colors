@@ -69,8 +69,8 @@
   outline-color: var(--missing, var(--brand));
 
   /* invalid here: $brand is Sass-only and not defined in this CSS file */
-  fill: var(--missing, $brand);
+  /* fill: var(--missing, $brand); */
 
   /* invalid: var() name must be --custom-prop */
-  stroke: var(hsl(0 100% 50%));
+  /* stroke: var(hsl(0 100% 50%)); */
 }

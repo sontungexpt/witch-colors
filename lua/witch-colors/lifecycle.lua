@@ -491,7 +491,6 @@ end
 -- ============================================================================
 
 --- Notify that provider/parser data changed for a buffer range.
---- When range is omitted, the current viewport for that buffer is marked dirty.
 ---
 --- @param bufnr? integer 0 or nil for current buffer
 --- @param first_row? integer 0-based inclusive
