@@ -1,5 +1,6 @@
 local api = vim.api
 local lifecycle = require("witch-colors.lifecycle")
+local to_rgb_marked = require("witch-colors.util.convert.common").to_rgb_marked
 
 --- @type witch-colors.Provider
 local M = {}
@@ -17,36 +18,6 @@ local augroup = nil
 
 --- @type table<integer, witch-colors.providers.lsp.Cache>
 local cache = {}
-
----Convert LSP color (0..1 floats) to witch-colors ARGB/RGB marked integer.
----@param color lsp.Color
----@return integer
-local function to_color(color)
-    ---Convert 0..1 float channel to 0..255 byte.
-    ---@param x number
-    ---@return integer
-    local function channel(x)
-        x = math.floor((x * 255) + 0.5)
-        if x < 0 then x = 0 end
-        if x > 255 then x = 255 end
-        return x
-    end
-
-    local r, g, b = channel(color.red or 0), channel(color.green or 0), channel(color.blue or 0)
-    local rgb = r * 0x10000 + g * 0x100 + b
-    local a = color.alpha
-
-    if a == nil or a >= 1 then
-        return rgb
-    end
-
-    local alpha = channel(a)
-    if alpha == 0xff then
-        return rgb
-    end
-
-    return 0x100000000 + alpha * 0x1000000 + rgb
-end
 
 ---Convert LSP position to buffer byte column.
 ---@param bufnr integer
@@ -82,7 +53,7 @@ local function make_marks(bufnr, result, encoding)
                 row = row,
                 col_start = col(bufnr, range.start, encoding),
                 col_end = col(bufnr, range["end"], encoding),
-                color = to_color(color),
+                color = to_rgb_marked(color.red or 0, color.green or 0, color.blue or 0, color.alpha),
             }
         end
     end
@@ -202,13 +173,14 @@ function M.provide(_, bufnr, first_row, last_row)
     request(bufnr)
 
     local marks = c.marks
-    if #marks == 0 then
+    local mark_count = #marks
+    if mark_count == 0 then
         return nil
     end
 
     local out
     local n = 0
-    for i = 1, #marks do
+    for i = 1, #mark_count do
         local mark = marks[i]
         if mark.row >= first_row and mark.row < last_row then
             n = n + 1

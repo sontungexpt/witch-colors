@@ -503,6 +503,9 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
             local parser = parsers[parser_index]
             ---@cast parser witch-colors.ParserSpec
             local parse = parser.parse
+            local patterns = parser.pattern
+            local resolve = parser.resolve
+            local dynamic_patterns = type(patterns) == "function"
 
             if parse then
                 local parsed = parse(parser, line, bufnr, row)
@@ -511,23 +514,30 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
                         push_mark(parsed[i])
                     end
                 end
-            else
-                local patterns = parser.pattern
-                if type(patterns) == "function" then
-                    patterns = patterns(parser, line, bufnr, row)
-                end
+            end
 
-                if patterns then
-                    local matches, mcount = find_matches(line, patterns)
-                    if matches then
-                        local resolve = parser.resolve
-                        for i = 1, mcount do
-                            local match = matches[i]
-                            local mark = resolve and resolve(parser, match, line, bufnr, row) or {
+            if dynamic_patterns then
+                --- @cast patterns function
+                patterns = patterns(parser, line, bufnr, row)
+            end
+            if patterns then
+                --- @cast patterns witch-colors.Parser.Pattern
+                local matches, mcount = find_matches(line, patterns)
+                if matches then
+                    for i = 1, mcount do
+                        local match = matches[i]
+                        local mark
+                        if resolve then
+                            mark = resolve(parser, match, line, bufnr, row)
+                        else
+                            mark = {
                                 color = match.value,
                                 col_start = match.col_start,
                                 col_end = match.col_end,
                             }
+                        end
+
+                        if mark then
                             push_mark(mark)
                         end
                     end

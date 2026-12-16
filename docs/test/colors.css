@@ -18,9 +18,11 @@
   --test8: #ffffff;
   --test9: #000fff;
   --test10: #00f0f0;
+  --test11: #000fff;
 }
 
 .card {
+  fill: var(--test11);
   fill: var(--test10);
   fill: var(--test9);
   fill: var(--test);
