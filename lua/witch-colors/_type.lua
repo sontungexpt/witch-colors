@@ -116,12 +116,12 @@
 ---@field style     witch-colors.MarkStyle
 ---@field swatch    witch-colors.Config.Swatch
 ---@field excluded  witch-colors.Config.Excluded
----@field parsers   table<string, witch-colors.ParserSpec|false>
----@field providers table<string, witch-colors.ProviderSpec|false>
+---@field parsers   table<string, witch-colors.ParserSpec|false>|false
+---@field providers table<string, witch-colors.ProviderSpec|false>|false
 
 ---@class witch-colors.Options
 ---@field style?     witch-colors.MarkStyle
 ---@field swatch?    witch-colors.Config.Swatch|{ text?: string, side?: "left"|"right" }
 ---@field excluded?  witch-colors.Config.Excluded|{ filetypes?: string[], buftypes?: string[], buffer?: fun(bufnr: integer): boolean|nil }
----@field parsers?   table<string, witch-colors.ParserSpec|false>
----@field providers? table<string, witch-colors.ProviderSpec|false>
+---@field parsers?   table<string, witch-colors.ParserSpec|false>|false
+---@field providers? table<string, witch-colors.ProviderSpec|false>|false

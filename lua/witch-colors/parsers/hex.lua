@@ -11,7 +11,6 @@
 ---   pattern(parser) -> string[]
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
-
 local str_byte = string.byte
 local str_sub = string.sub
 local tonumber = tonumber

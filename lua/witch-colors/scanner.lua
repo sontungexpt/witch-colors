@@ -1,4 +1,4 @@
-local type, pairs = type, pairs
+local type, pairs, ipairs = type, pairs, ipairs
 local getmetatable, setmetatable = getmetatable, setmetatable
 local str_find, str_sub, str_byte = string.find, string.sub, string.byte
 local tbl_pack = table.pack or vim.F.pack_len
@@ -156,6 +156,7 @@ end
 --- @return integer count
 function M.enabled_providers(bufnr)
     local providers = config.providers
+    -- Allow disabling all providers with `providers = false`.
     if type(providers) ~= "table" then
         for provider in pairs(attached_providers) do
             detach_provider(provider)
@@ -203,17 +204,20 @@ end
 --- @return witch-colors.ParserSpec[] parsers
 --- @return integer count
 function M.enabled_parsers(bufnr)
-    local result = {}
-    local count = 0
-    local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
+    local parsers = config.parsers
+    -- Allow disabling all parsers with `parsers = false`.
+    if type(parsers) ~= "table" then
+        return {}, 0
+    end
 
-    for _, parser in pairs(config.parsers) do
+    local result, count = {}, 0
+    local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
+    for _, parser in pairs(parsers) do
         if type(parser) == "table" and is_enabled(parser.enabled, bufnr, filetype) then
             parser = lazy(parser)
             count = insert_by_priority(result, count, parser, bufnr)
         end
     end
-
     return result, count
 end
 

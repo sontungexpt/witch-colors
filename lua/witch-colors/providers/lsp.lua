@@ -1,4 +1,5 @@
 local api = vim.api
+local lifecycle = require("witch-colors.lifecycle")
 
 --- @type witch-colors.Provider
 local M = {}
@@ -107,7 +108,7 @@ local function request(bufnr)
     if #clients == 0 then
         if cache[bufnr] then
             cache[bufnr] = nil
-            require("witch-colors").invalidate(bufnr)
+            lifecycle.invalidate(bufnr)
         end
         return
     end
@@ -147,7 +148,7 @@ local function request(bufnr)
                     entry.marks = merged
                     entry.tick = api.nvim_buf_get_changedtick(bufnr)
                     entry.pending = false
-                    require("witch-colors").invalidate(bufnr)
+                    lifecycle.invalidate(bufnr)
 
                     if entry.queued then
                         entry.queued = false

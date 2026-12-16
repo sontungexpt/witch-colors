@@ -270,6 +270,22 @@ require("witch-colors").setup({
 })
 ```
 
+### Disable all parsers
+
+```lua
+require("witch-colors").setup({
+  parsers = false,
+})
+```
+
+### Disable all providers
+
+```lua
+require("witch-colors").setup({
+  providers = false,
+})
+```
+
 ### Enable LSP document colors
 
 ```lua
