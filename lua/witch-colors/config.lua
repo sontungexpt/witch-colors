@@ -85,70 +85,60 @@ local config = {
         hex = {
             path = "witch-colors.parsers.hex",
             enabled = true,
-            priority = 1,
             config = { short = false },
         },
 
         ---@type witch-colors.ParserSpec
         rgb = {
             path = "witch-colors.parsers.rgb",
-            priority = 3,
             enabled = css_and_js_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         hsl = {
             path = "witch-colors.parsers.hsl",
-            priority = 4,
             enabled = css_and_js_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         hsl_bare = {
             path = "witch-colors.parsers.hsl.bare",
-            priority = 5,
             enabled = css_like_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         hwb = {
             path = "witch-colors.parsers.hwb",
-            priority = 5,
             enabled = css_and_js_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         lab = {
             path = "witch-colors.parsers.lab",
-            priority = 5,
             enabled = css_and_js_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         lch = {
             path = "witch-colors.parsers.lch",
-            priority = 5,
             enabled = css_and_js_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         oklab = {
             path = "witch-colors.parsers.oklab",
-            priority = 5,
             enabled = css_and_js_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         oklch = {
             path = "witch-colors.parsers.oklch",
-            priority = 5,
             enabled = css_and_js_enabled,
         },
 
         ---@type witch-colors.ParserSpec
         hsluv = {
             path = "witch-colors.parsers.hsluv",
-            priority = 5,
             enabled = css_and_js_enabled,
         },
 
@@ -156,7 +146,6 @@ local config = {
         css_named = {
             path = "witch-colors.parsers.css-named",
             enabled = css_like_enabled,
-            priority = 6,
         },
 
         ---@type witch-colors.ParserSpec
@@ -168,21 +157,18 @@ local config = {
                 latex = true,
                 bib = true,
             },
-            priority = 6,
         },
 
         ---@type witch-colors.ParserSpec
         mix = {
             path = "witch-colors.parsers.mix",
             enabled = css_preprocessor_enabled,
-            priority = 6,
         },
 
         ---@type witch-colors.ParserSpec
         var = {
             path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
-            priority = 8,
         },
 
         ---@type witch-colors.ParserSpec<witch-colors.parsers.Sgr.Config>
@@ -198,7 +184,6 @@ local config = {
                 zsh = true,
                 fish = true,
             },
-            priority = 7,
             config = {
                 -- Raw 0x9B can be a UTF-8 continuation byte.
                 raw_c1 = false,
@@ -218,7 +203,6 @@ local config = {
         tailwind = {
             path = "witch-colors.parsers.tailwind",
             enabled = css_and_js_enabled,
-            priority = 10,
         },
     },
 
@@ -227,7 +211,6 @@ local config = {
         lsp = {
             path = "witch-colors.providers.lsp",
             enabled = false,
-            priority = 100,
         },
     },
 }
