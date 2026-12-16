@@ -73,6 +73,23 @@ local state = {
     disabled = {},
 }
 
+--- Check whether a buffer is excluded by config or manually disabled.
+--- @param bufnr integer Buffer handle to check.
+--- @return boolean disabled True when the buffer should not be rendered.
+local function is_disabled(bufnr)
+    return is_excluded(bufnr) or state.disabled[bufnr] == true
+end
+
+--- Resolve a buffer number argument.
+--- `nil` means no buffer was specified; `0` means the current buffer.
+--- @param bufnr? integer Buffer handle, `0` for current buffer, or `nil` for none.
+--- @return integer|nil resolved_bufnr Resolved buffer handle, or `nil` when no buffer was given.
+local function resolve_bufnr(bufnr)
+    if bufnr == nil then return nil end
+    if bufnr == 0 then return api.nvim_get_current_buf() end
+    return bufnr
+end
+
 -- ============================================================================
 -- Rendering
 -- ============================================================================
@@ -83,51 +100,41 @@ local state = {
 --- the range it receives; it does not inspect windows or calculate viewports.
 --- The requested range must already be clipped to the visible viewport.
 ---
---- @param bufnr integer
---- @param first_row integer 0-based inclusive
---- @param last_row integer 0-based exclusive
---- @param parsers witch-colors.ParserSpec[]
---- @param parser_count integer
---- @param providers witch-colors.ProviderSpec[]
---- @param provider_count integer
+--- @param bufnr integer Buffer handle to render.
+--- @param first_row integer 0-based inclusive start row.
+--- @param last_row integer 0-based exclusive end row.
+--- @param parsers witch-colors.ParserSpec[] Enabled parser specs for this buffer.
+--- @param parser_count integer Number of enabled parsers.
+--- @param providers witch-colors.ProviderSpec[] Enabled provider specs for this buffer.
+--- @param provider_count integer Number of enabled providers.
 local function render_rows(bufnr, first_row, last_row, parsers, parser_count, providers, provider_count)
     -- Clear old marks only in this interval before applying the
     -- newly calculated marks. This also removes stale marks.
     Renderer.clear(bufnr, first_row, last_row)
 
-    local marks, mark_count
-
     if parser_count > 0 then
         local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
-        marks, mark_count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
-    end
-
-    if provider_count > 0 then
-        local pmarks, pcount = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
-        if pmarks then
-            if not marks then
-                marks, mark_count = pmarks, pcount
-            else
-                for i = 1, pcount do
-                    mark_count = mark_count + 1
-                    marks[mark_count] = pmarks[i]
-                end
-            end
+        local marks, count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
+        if count > 0 then
+            Renderer.render_many(bufnr, marks)
         end
     end
 
-    if marks then
-        Renderer.render_many(bufnr, marks)
+    if provider_count > 0 then
+        local marks, count = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
+        if count > 0 then
+            Renderer.render_many(bufnr, marks)
+        end
     end
 end
 
 --- Get the visible buffer rows of a window.
 --- Neovim reports `topline` using 1-based line numbers. Convert it to
 --- the plugin's 0-based rows; `botline` is used as the exclusive end.
---- @param win integer
---- @param line_count integer
---- @return integer|nil first_row
---- @return integer|nil last_row
+--- @param win integer Window handle to inspect.
+--- @param line_count integer Total line count of the window's buffer.
+--- @return integer|nil first_row 0-based inclusive visible start row, or `nil` when unavailable/empty.
+--- @return integer|nil last_row 0-based exclusive visible end row, or `nil` when unavailable/empty.
 local function visible_rows(win, line_count)
     local info = fn.getwininfo(win)[1]
     if not info then
@@ -145,28 +152,13 @@ local function visible_rows(win, line_count)
 end
 
 --- Drop pending work and rendered marks for a buffer.
---- @param bufnr integer
---- @param clear_marks boolean
+--- @param bufnr integer Buffer handle to reset.
+--- @param clear_marks boolean Whether to remove existing extmark highlights.
 local function reset_buffer(bufnr, clear_marks)
     state.dirty[bufnr] = nil
-
     if clear_marks and api.nvim_buf_is_valid(bufnr) then
         Renderer.clear(bufnr)
     end
-end
-
---- @param bufnr integer
---- @return boolean
-local function is_disabled(bufnr)
-    return is_excluded(bufnr) or state.disabled[bufnr] == true
-end
-
---- @param bufnr? integer
---- @return integer|nil
-local function resolve_bufnr(bufnr)
-    if bufnr == nil then return nil end
-    if bufnr == 0 then return api.nvim_get_current_buf() end
-    return bufnr
 end
 
 -- ============================================================================
@@ -174,9 +166,9 @@ end
 -- ============================================================================
 
 --- Whether a row range starts before another range.
---- @param a number[]
---- @param b number[]
---- @return boolean
+--- @param a number[] First range as `{ first_row, last_row }`.
+--- @param b number[] Second range as `{ first_row, last_row }`.
+--- @return boolean before True when `a` starts before `b`.
 local function range_less(a, b)
     return a[1] < b[1]
 end
@@ -184,8 +176,8 @@ end
 --- Render dirty intervals of a buffer, clipped to currently visible windows.
 --- A dirty interval may be outside the viewport by the time this timer runs.
 --- Intersecting it with visible rows prevents parsing invisible buffer content.
---- @param bufnr integer
---- @param expected witch-colors.DirtyRange
+--- @param bufnr integer Buffer handle to render.
+--- @param expected witch-colors.DirtyRange Dirty batch this callback was scheduled for.
 local function flush_dirty(bufnr, expected)
     -- Ignore callbacks belonging to replaced or cancelled dirty ranges.
     -- This matters when the plugin is disabled or the buffer is excluded
@@ -283,10 +275,11 @@ end
 ---
 --- The caller must ensure automatic rendering is enabled.
 ---
---- @param bufnr integer
---- @param first_row integer 0-based inclusive
---- @param last_row number 0-based exclusive (may be math.huge)
-local function mark_dirty(bufnr, first_row, last_row)
+--- @param bufnr integer Buffer handle to mark dirty.
+--- @param first_row integer 0-based inclusive start row.
+--- @param last_row number 0-based exclusive end row (may be `math.huge`).
+--- @param immediate? boolean Flush immediately instead of deferring with a timer.
+local function mark_dirty(bufnr, first_row, last_row, immediate)
     if first_row >= last_row then return end
 
     local dirty = state.dirty[bufnr]
@@ -295,9 +288,20 @@ local function mark_dirty(bufnr, first_row, last_row)
         dirty = { ranges = {} }
         state.dirty[bufnr] = dirty
 
-        defer_fn(function()
+        local function run_flush_dirty()
             flush_dirty(bufnr, dirty)
-        end, DEBOUNCE_MS)
+        end
+
+        if immediate then
+            if vim.in_fast_event() then
+                vim.schedule(run_flush_dirty)
+            else
+                run_flush_dirty()
+            end
+        else
+            defer_fn(run_flush_dirty, DEBOUNCE_MS)
+        end
+
     end
 
     -- Merge only overlapping or touching intervals. For example, [10, 15)
@@ -346,7 +350,7 @@ end
 ---
 --- The caller must ensure the buffer is loaded and not excluded.
 ---
---- @param bufnr integer
+--- @param bufnr integer Buffer handle to attach to.
 local function attach_buffer(bufnr)
     if state.attached[bufnr] then return end
 
@@ -420,17 +424,13 @@ end
 --- queued. Without a delta (buffer/window display, tab entry), the whole
 --- visible range is queued.
 ---
---- @param win integer
---- @param change? { topline?: integer, botline?: integer }
-local function schedule_window(win, change)
-    if not state.enabled or not api.nvim_win_is_valid(win) then
-        return
-    end
-
+--- @param win integer Window handle whose visible rows should be scheduled.
+--- @param change? { topline?: integer, botline?: integer } WinScrolled delta for this window; absent means schedule the full visible range.
+--- @param immediate? boolean Flush immediately instead of deferring with a timer.
+local function schedule_window(win, change, immediate)
+    if not state.enabled or not api.nvim_win_is_valid(win) then return end
     local bufnr = api.nvim_win_get_buf(win)
-    if not api.nvim_buf_is_loaded(bufnr) then
-        return
-    end
+    if not api.nvim_buf_is_loaded(bufnr) then return end
 
     if is_disabled(bufnr) then
         reset_buffer(bufnr, true)
@@ -439,9 +439,7 @@ local function schedule_window(win, change)
 
     local line_count = api.nvim_buf_line_count(bufnr)
     local first_row, last_row = visible_rows(win, line_count)
-    if not first_row then
-        return
-    end
+    if not first_row then return end
     --- @cast last_row integer
 
     attach_buffer(bufnr)
@@ -449,7 +447,7 @@ local function schedule_window(win, change)
     local delta_top = change and change.topline
     local delta_bottom = change and change.botline
     if not (delta_top and delta_bottom) then
-        mark_dirty(bufnr, first_row, last_row)
+        mark_dirty(bufnr, first_row, last_row, immediate)
         return
     end
 
@@ -457,11 +455,11 @@ local function schedule_window(win, change)
     local old_last = last_row - delta_bottom
 
     if first_row < old_first then
-        mark_dirty(bufnr, first_row, math_min(last_row, old_first))
+        mark_dirty(bufnr, first_row, math_min(last_row, old_first), immediate)
     end
 
     if last_row > old_last then
-        mark_dirty(bufnr, math_max(first_row, old_last), last_row)
+        mark_dirty(bufnr, math_max(first_row, old_last), last_row, immediate)
     end
 end
 
@@ -502,12 +500,25 @@ function M.invalidate(bufnr, first_row, last_row)
     mark_dirty(bufnr, first_row or 0, last_row or math_huge)
 end
 
+--- Re-render a window.
+---
+--- @param win? integer Window handle, `0` or `nil` for the current window.
+--- @param immediate? boolean Render now instead of deferring; useful for visible-window updates.
+function M.refresh(win, immediate)
+    if not state.enabled then return end
+    if not win or win == 0 then
+        win = api.nvim_get_current_win()
+    end
+    schedule_window(win, nil, immediate)
+end
+
+
 --- Enable automatic rendering.
 ---
 --- No argument: enables globally and schedules visible windows.
 --- With `bufnr` (0 = current): re-enables that buffer only.
 ---
---- @param bufnr? integer
+--- @param bufnr? integer Buffer handle to re-enable, `0` for current buffer, or `nil` for global enable.
 function M.enable(bufnr)
     bufnr = resolve_bufnr(bufnr)
 
@@ -568,7 +579,7 @@ end
 --- No argument: disables globally and clears all highlights.
 --- With `bufnr` (0 = current): disables only that buffer.
 ---
---- @param bufnr? integer
+--- @param bufnr? integer Buffer handle to disable, `0` for current buffer, or `nil` for global disable.
 function M.disable(bufnr)
     bufnr = resolve_bufnr(bufnr)
 
@@ -593,45 +604,6 @@ function M.disable(bufnr)
             Renderer.clear(buf)
         end
     end
-end
-
---- Re-render a window immediately.
----
---- @param win? integer
-function M.refresh(win)
-    if not state.enabled then return end
-
-    if not win or win == 0 then
-        win = api.nvim_get_current_win()
-    end
-
-    if not api.nvim_win_is_valid(win) then
-        return
-    end
-
-    local bufnr = api.nvim_win_get_buf(win)
-
-    if not api.nvim_buf_is_loaded(bufnr) then
-        return
-    end
-
-    if is_disabled(bufnr) then
-        reset_buffer(bufnr, true)
-        return
-    end
-
-    local line_count = api.nvim_buf_line_count(bufnr)
-    local first_row, last_row = visible_rows(win, line_count)
-    if not first_row then
-        return
-    end
-    --- @cast last_row integer
-
-    attach_buffer(bufnr)
-
-    local parsers, parser_count = Scanner.enabled_parsers(bufnr)
-    local providers, provider_count = Scanner.enabled_providers(bufnr)
-    render_rows(bufnr, first_row, last_row, parsers, parser_count, providers, provider_count)
 end
 
 return M

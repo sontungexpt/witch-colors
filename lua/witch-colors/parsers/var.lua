@@ -62,17 +62,19 @@ local lifecycle = require("witch-colors.lifecycle")
 local util = require("witch-colors.parsers.shared")
 local file = require("witch-colors.util.file")
 local net = require("witch-colors.util.net")
-local PALETTE = require("witch-colors.palette.css")
+local css_named = require("witch-colors.parsers.css-named")
 local BYTE = util.BYTE
 
 local is_alpha, skip_space = util.is_alpha, util.skip_space
 
+local rgb = require("witch-colors.parsers.rgb")
+local hsl = require("witch-colors.parsers.hsl")
+local hex = require("witch-colors.parsers.hex")
 local color_parsers = {
-    hex = require("witch-colors.parsers.hex"),
-    rgb = require("witch-colors.parsers.rgb"),
-    rgba = require("witch-colors.parsers.rgb"),
-    hsl = require("witch-colors.parsers.hsl"),
-    hsla = require("witch-colors.parsers.hsl"),
+    rgb = rgb,
+    rgba = rgb,
+    hsl = hsl,
+    hsla = hsl,
     hwb = require("witch-colors.parsers.hwb"),
     lab = require("witch-colors.parsers.lab"),
     lch = require("witch-colors.parsers.lch"),
@@ -208,28 +210,25 @@ local function resolve_color_value(value, allow_sass_ref)
 
     -- Recognize direct Sass variable interpolation.
     -- This is valid inside both Sass and custom property declarations.
-    local interpolation = str_match(
-        value,
-        "^#%{%s*(%$[%a_][%w_-]*)%s*%}$"
-    )
+    local interpolation = str_match(value, "^#%{%s*(%$[%a_][%w_-]*)%s*%}$")
 
     if interpolation then
         return nil, interpolation
     end
 
     local lower = str_lower(value)
+    local b1, b2 = str_byte(lower, 1, 2)
 
-    if str_byte(lower, 1) == BYTE.HASH or str_sub(lower, 1, 2) == "0x" then
-        return color_parsers.hex.parse_color(lower), nil
+    if b1 == BYTE.HASH or (b1 == BYTE.DIGIT_0 and b2 == BYTE.LOWER_X) then
+        return hex.parse_color(lower), nil
     end
 
-    local named = PALETTE[lower]
-
+    local named = css_named.parse_color(lower)
     if named ~= nil then
         return named, nil
     end
 
-    local fn, body = str_match(lower, "^(%a+)(%b())")
+    local fn, body = str_match(lower, "^(%a+)%s*(%b())$")
     local parser = fn and color_parsers[fn]
     if parser and body then
         return parser.parse_color(body), nil
@@ -270,9 +269,9 @@ local function is_var_function_at(text, pos)
 
     local a, b, c, d = str_byte(text, pos, pos + 3)
 
-    return (a == 118 or a == 86)
-        and (b == 97 or b == 65)
-        and (c == 114 or c == 82)
+    return (a == BYTE.LOWER_V or a == BYTE.UPPER_V)
+        and (b == BYTE.LOWER_A or b == BYTE.UPPER_A)
+        and (c == BYTE.LOWER_R or c == BYTE.UPPER_R)
         and d == BYTE.OPEN_ROUND
 end
 
@@ -468,11 +467,12 @@ end
 ---are not interpreted.
 ---
 ---Recognition is pattern-based and does not validate filetypes.
----@param text string
----@param imports string[]
+---@param text string Source text to scan
+---@param imports string[] Output list (append import paths in source order)
+---@param pos? integer Start position (defaults to 1)
 ---@return nil
-local function scan_imports(text, imports)
-    local pos = 1
+local function scan_imports(text, imports, pos)
+    pos = pos or 1
 
     while true do
         local keyword, after = str_match(text, "@([iIuUfF]%a+)()", pos)
@@ -553,8 +553,9 @@ local function scan_text(text, vars, imports)
         end
     end
 
-    if str_find(text, "@", 1, true) then
-        scan_imports(text, imports)
+    local at = str_find(text, "@", 1, true)
+    if at then
+        scan_imports(text, imports, at)
     end
 end
 

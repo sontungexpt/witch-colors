@@ -163,8 +163,8 @@ end
 M.pattern = { HSL_BARE_PATTERN }
 
 ---Parse a bare HSL/HSLA value (e.g. "240 100% 50% / 0.5").
----@param value string
----@return witch-colors.Color|nil
+---@param value string Raw color text/body to parse
+---@return witch-colors.Color|nil color Parsed color value, or nil when invalid
 function M.parse_color(value)
 	local h, s, l, a = parse_hsl_bare(value)
 	if h == nil then return nil end

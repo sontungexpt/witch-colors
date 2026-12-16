@@ -1,6 +1,7 @@
 --- CIE Lab parser.
 ---
 --- Supported formats:
+---   lab(L a b)
 ---   lab(L a b / A)
 ---
 --- Exports:
@@ -12,38 +13,41 @@ local str_match = string.match
 local shared = require("witch-colors.parsers.shared")
 local lab_to_marked = require("witch-colors.util.convert.lab").lab_to_marked
 
+local match_modern_color_parts = shared.match_modern_color_parts
+local parse_number = shared.parse_number
+local parse_alpha = shared.parse_alpha
+
 ---@class witch-colors.parsers.Lab : witch-colors.Parser
 local M = {}
+
 M.pattern = { "%f[%a][lL][aA][bB](%(%s*[%+%-%d%.][^()]*%))" }
 
 ---Parse a CIE Lab color body.
----@param value string "(L a b / A)"
+---@param value string Body including parens: "(L a b / A)"
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
 	local body = str_match(value, "^%((.+)%)$")
 	if not body then return nil end
 
-	local t = vim.split(body, "[%s/(),]+", { trimempty = true })
-	if #t < 3 then return nil end
+	local t1, t2, t3, t4 = match_modern_color_parts(body)
+	if not t1 then return nil end
 
-	local L, Lp = shared.parse_number(t[1])
-	local a, ap = shared.parse_number(t[2])
-	local b, bp = shared.parse_number(t[3])
+	local L = parse_number(t1)
+	local a, a_pct = parse_number(t2)
+	local b, b_pct = parse_number(t3)
 	if not L or not a or not b then return nil end
 
-	local alpha, ok = shared.parse_alpha(t[4])
+	local alpha, ok = parse_alpha(t4)
 	if not ok then return nil end
 
-	local aa = ap and (a * 125 / 100) or a
-	local bb = bp and (b * 125 / 100) or b
+	local aa = a_pct and (a * 125 / 100) or a
+	local bb = b_pct and (b * 125 / 100) or b
 	return lab_to_marked(L, aa, bb, alpha)
 end
 
----Resolve a Lab match.
+---Resolve a match.
 function M.resolve(_, match)
-	local body = match.captures[1]
-	---@cast body string
-	local color = M.parse_color(body)
+	local color = M.parse_color(match.captures[1])
 	if not color then return nil end
 	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end

@@ -10,10 +10,11 @@
 --- Exports:
 ---   parse(parser, line) -> mark[]|nil
 ---   parse_color(value) -> color|nil
+local bor = require("bit").bor
 local str_byte = string.byte
 local str_find = string.find
 local str_sub = string.sub
-local tonumber = tonumber
+local tonumber, type = tonumber, type
 
 ---@class witch-colors.parsers.Hex.Config
 ---@field short? boolean Also match short #RGB/#RGBA forms (default: false)
@@ -21,9 +22,7 @@ local tonumber = tonumber
 ---@class witch-colors.parsers.Hex : witch-colors.Parser
 local M = {}
 
---- This parser is hot path so we define local byte values directly to avoid unnecessary require("witch-colors.parsers.shared")
-
--- Byte classes stored in CLASS; bytes with no class are nil.
+-- Byte classes returned by classify().
 local SYMBOL = 1 -- "_" or "-"
 local LETTER = 2 -- G-Z, g-z
 local HEXDIGIT = 3 -- 0-9, A-F, a-f
@@ -31,13 +30,15 @@ local HEXDIGIT = 3 -- 0-9, A-F, a-f
 local HASH = 35 -- '#'
 local ZERO = 48 -- '0'
 
-local CLASS = {} ---@type table<integer, integer>
-for b = ZERO, 57 do CLASS[b] = HEXDIGIT end -- 0-9
-for b = 65, 90 do -- A-Z, plus a-z at +32
-	local class = b <= 70 and HEXDIGIT or LETTER -- 70 = 'F'
-	CLASS[b], CLASS[b + 32] = class, class
+---@param b integer|nil
+---@return integer|nil class HEXDIGIT, LETTER, SYMBOL, or nil for any other byte
+local function classify(b)
+	if not b then return nil end
+	if b >= 48 and b <= 57 then return HEXDIGIT end -- 0-9
+	local l = bor(b, 32) -- A-Z -> a-z
+	if l >= 97 and l <= 122 then return l <= 102 and HEXDIGIT or LETTER end
+	if b == 45 or b == 95 then return SYMBOL end -- '-', '_'
 end
-CLASS[45], CLASS[95] = SYMBOL, SYMBOL -- '-', '_'
 
 ---Parse a hex color value.
 ---@param value string
@@ -74,11 +75,11 @@ function M.parse(parser, line)
 	local i = str_find(line, "#", 1, true)
 	while i do
 		local j = i + 1
-		while CLASS[str_byte(line, j)] == HEXDIGIT do j = j + 1 end
+		while classify(str_byte(line, j)) == HEXDIGIT do j = j + 1 end
 		local digits = j - i - 1
 
 		if (digits == 6 or digits == 8 or (short and (digits == 3 or digits == 4)))
-			and not CLASS[str_byte(line, j)]
+			and not classify(str_byte(line, j))
 			and (i == 1 or str_byte(line, i - 1) ~= HASH)
 		then
 			marks = marks or {}
@@ -95,11 +96,11 @@ function M.parse(parser, line)
 		while p do
 			local s = p - 1
 			if str_byte(line, s) == ZERO
-				and (s == 1 or (CLASS[str_byte(line, s - 1)] or 0) < LETTER)
-				and not CLASS[str_byte(line, p + 7)]
+				and (s == 1 or (classify(str_byte(line, s - 1)) or 0) < LETTER)
+				and not classify(str_byte(line, p + 7))
 			then
 				local k = p + 1
-				while k <= p + 6 and CLASS[str_byte(line, k)] == HEXDIGIT do k = k + 1 end
+				while k <= p + 6 and classify(str_byte(line, k)) == HEXDIGIT do k = k + 1 end
 				if k == p + 7 then
 					marks = marks or {}
 					marks[#marks + 1] = { color = tonumber(str_sub(line, p + 1, p + 6), 16), col_start = s - 1, col_end = p + 6 }

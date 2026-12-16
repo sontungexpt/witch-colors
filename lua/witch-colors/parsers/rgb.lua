@@ -6,360 +6,67 @@
 ---   rgb(255 0 0 / 50%)
 ---   rgb(100% 0% 0%)
 ---
---- Notes: comma/space syntax, percent alpha, clamped channels.
+--- Notes:
+--- - Legacy comma syntax: channels must use the same unit type (all numbers or all %).
+--- - Modern space syntax: channels may mix number/%; alpha uses `/`.
 ---
 --- Exports:
 ---   pattern -> string[]
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
 
-local str_sub = string.sub
-local str_byte = string.byte
+local str_find = string.find
 local str_match = string.match
-local tonumber = tonumber
 
-local huge = math.huge
+local rgb_conv = require("witch-colors.util.convert.rgb")
+local shared = require("witch-colors.parsers.shared")
 
-local converters = require("witch-colors.util.convert.rgb")
-local rgb_to_marked = converters.rgb_to_marked
-local rgba_to_marked = converters.rgba_to_marked
-
--- Match the complete function name and capture its balanced parentheses.
-local RGB_PATTERN = "%f[%a][rR][gG][bB][aA]?(%b())"
-
-local util = require("witch-colors.parsers.shared")
-local BYTE = util.BYTE
-
--- ============================================================================
--- Private helpers
--- ============================================================================
-
----Read one CSS number, optionally followed by `%`.
----
----Accepted forms:
----   - 12
----   - -12
----   - +12.5
----   - .5
----   - -0.5
----
----Scientific notation and trailing decimal points are rejected.
----@param value string
----@param pos integer
----@return number|nil number
----@return boolean is_percentage
----@return integer next_pos
-local function read_number(value, pos)
-    local len = #value
-    local start = pos
-    local byte = str_byte(value, pos)
-
-    if byte == BYTE.PLUS or byte == BYTE.HYPHEN then
-        pos = pos + 1
-    end
-
-    local digits = 0
-
-    while pos <= len do
-        byte = str_byte(value, pos)
-
-        if byte < BYTE.DIGIT_0 or byte > BYTE.DIGIT_9 then
-            break
-        end
-
-        digits = digits + 1
-        pos = pos + 1
-    end
-
-    if str_byte(value, pos) == BYTE.DOT then
-        pos = pos + 1
-
-        local fraction_start = pos
-
-        while pos <= len do
-            byte = str_byte(value, pos)
-
-            if byte < BYTE.DIGIT_0 or byte > BYTE.DIGIT_9 then
-                break
-            end
-
-            pos = pos + 1
-        end
-
-        if pos == fraction_start then
-            return nil, false, start
-        end
-
-        digits = digits + pos - fraction_start
-    end
-
-    if digits == 0 then
-        return nil, false, start
-    end
-
-    local number = tonumber(str_sub(value, start, pos - 1))
-
-    -- Reject invalid, NaN, and infinite values.
-    if number == nil or number ~= number or number == huge or number == -huge then
-        return nil, false, start
-    end
-
-    local percentage = str_byte(value, pos) == BYTE.PERCENT
-
-    if percentage then
-        pos = pos + 1
-    end
-
-    return number, percentage, pos
-end
-
----Read an RGB channel and convert percentages to the [0, 255] scale.
----
----Clamping and rounding are delegated to the converter.
----@param value string
----@param pos integer
----@return number|nil channel
----@return boolean|nil is_percentage
----@return integer next_pos
-local function read_rgb_channel(value, pos)
-    local number, percentage, next_pos = read_number(value, pos)
-
-    if number == nil then
-        return nil, nil, pos
-    end
-
-    if percentage then
-        number = number * 255 / 100
-    end
-
-    return number, percentage, next_pos
-end
-
----Read alpha and convert it to the [0, 255] scale.
----
----Both numeric and percentage alpha are normalized to the converter's
----expected channel range. Clamping and rounding happen in the converter.
----@param value string
----@param pos integer
----@return number|nil alpha
----@return integer next_pos
-local function read_alpha(value, pos)
-    local number, percentage, next_pos = read_number(value, pos)
-
-    if number == nil then
-        return nil, pos
-    end
-
-    if percentage then
-        number = number * 255 / 100
-    else
-        number = number * 255
-    end
-
-    return number, next_pos
-end
-
--- ============================================================================
--- Legacy comma-separated syntax
--- ============================================================================
-
----Parse legacy comma-separated RGB(A) arguments.
----
----All three RGB channels must use the same representation:
----either numbers or percentages.
----@param value string
----@param pos integer
----@param r number
----@param r_percentage boolean
----@return number|nil r
----@return number|nil g
----@return number|nil b
----@return number|nil a
-local function parse_legacy(value, pos, r, r_percentage)
-    pos = util.skip_space(value, pos)
-
-    if str_byte(value, pos) ~= BYTE.COMMA then
-        return nil
-    end
-
-    pos = util.skip_space(value, pos + 1)
-
-    local g, g_percentage, next_pos = read_rgb_channel(value, pos)
-
-    if g == nil or g_percentage ~= r_percentage then
-        return nil
-    end
-
-    pos = util.skip_space(value, next_pos)
-
-    if str_byte(value, pos) ~= BYTE.COMMA then
-        return nil
-    end
-
-    pos = util.skip_space(value, pos + 1)
-
-    local b, b_percentage
-    b, b_percentage, next_pos = read_rgb_channel(value, pos)
-
-    if b == nil or b_percentage ~= r_percentage then
-        return nil
-    end
-
-    pos = util.skip_space(value, next_pos)
-
-    local a
-
-    if str_byte(value, pos) == BYTE.COMMA then
-        pos = util.skip_space(value, pos + 1)
-
-        a, next_pos = read_alpha(value, pos)
-
-        if a == nil then
-            return nil
-        end
-
-        pos = util.skip_space(value, next_pos)
-    end
-
-    if pos <= #value then
-        return nil
-    end
-
-    return r, g, b, a
-end
-
--- ============================================================================
--- Modern space-separated syntax
--- ============================================================================
-
----Parse modern space-separated RGB(A) arguments.
----
----Modern syntax allows RGB channels to mix numbers and percentages.
----@param value string
----@param pos integer
----@param r number
----@return number|nil r
----@return number|nil g
----@return number|nil b
----@return number|nil a
-local function parse_modern(value, pos, r)
-    local g, _, next_pos = read_rgb_channel(value, pos)
-
-    if g == nil then
-        return nil
-    end
-
-    local had_space
-    pos, had_space = util.skip_space(value, next_pos)
-
-    if not had_space then
-        return nil
-    end
-
-    local b
-    b, _, next_pos = read_rgb_channel(value, pos)
-
-    if b == nil then
-        return nil
-    end
-
-    pos = util.skip_space(value, next_pos)
-
-    local a
-
-    if str_byte(value, pos) == BYTE.SLASH then
-        pos = util.skip_space(value, pos + 1)
-
-        local alpha_next
-        a, alpha_next = read_alpha(value, pos)
-
-        if a == nil then
-            return nil
-        end
-
-        pos = util.skip_space(value, alpha_next)
-    end
-
-    if pos <= #value then
-        return nil
-    end
-
-    return r, g, b, a
-end
-
--- ============================================================================
--- RGB(A) parser
--- ============================================================================
-
----Parse an RGB(A) color body.
----@param value string "(... )"
----@return number|nil r
----@return number|nil g
----@return number|nil b
----@return number|nil a
-local function parse_rgb(value)
-    local args = str_match(value, "^%((.*)%)$")
-    if not args then
-        return nil
-    end
-
-    local pos = util.skip_space(args, 1)
-    if pos > #args then
-        return nil
-    end
-
-    local r, r_percentage, next_pos = read_rgb_channel(args, pos)
-
-    if r == nil then
-        return nil
-    end
-
-    local separator_pos, had_space = util.skip_space(args, next_pos)
-    local separator = str_byte(args, separator_pos)
-
-    if separator == BYTE.COMMA then
-        return parse_legacy(args, separator_pos, r, r_percentage)
-    end
-
-    if had_space then
-        return parse_modern(args, separator_pos, r)
-    end
-
-    return nil
-end
-
--- ============================================================================
--- Source
--- ============================================================================
+local match_modern_color_parts = shared.match_modern_color_parts
+local match_legacy_color_parts = shared.match_legacy_color_parts
+local parse_number = shared.parse_number
+local parse_alpha = shared.parse_alpha
 
 ---@class witch-colors.parsers.Rgb : witch-colors.Parser
 local M = {}
 
-M.pattern = { RGB_PATTERN }
+M.pattern = { "%f[%a][rR][gG][bB][aA]?(%b())" }
 
 ---Parse an RGB/RGBA color body.
----@param value string "(... )"
+---@param value string Body including parens
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
-	local r, g, b, a = parse_rgb(value)
-	if r == nil then return nil end
-	if a == nil then
-		return rgb_to_marked(r, g, b)
+	local body = str_match(value, "^%((.*)%)$")
+	if not body then return nil end
+
+	local legacy = str_find(body, ",", 1, true) ~= nil
+	local match_components = legacy and match_legacy_color_parts or match_modern_color_parts
+	local t1, t2, t3, t4 = match_components(body)
+	if not t1 then return nil end
+
+	local r, r_pct = parse_number(t1)
+	local g, g_pct = parse_number(t2)
+	local b, b_pct = parse_number(t3)
+	if not r or not g or not b then return nil end
+	if legacy and (g_pct ~= r_pct or b_pct ~= r_pct) then return nil end
+
+	if r_pct then r = r * 255 / 100 end
+	if g_pct then g = g * 255 / 100 end
+	if b_pct then b = b * 255 / 100 end
+
+	if not t4 then
+		return rgb_conv.rgb_to_marked(r, g, b)
 	end
-	return rgba_to_marked(r, g, b, a)
+
+	local a, ok = parse_alpha(t4) -- 0..1
+	if not ok then return nil end
+	return rgb_conv.rgba_to_marked(r, g, b, a * 255)
 end
 
 ---Resolve an RGB/RGBA match.
 function M.resolve(_, match)
-	local body = match.captures[1]
-	---@cast body string
-	local color = M.parse_color(body)
-	if color == nil then return nil end
-	return {
-		color = color,
-		col_start = match.col_start,
-		col_end = match.col_end,
-	}
+	local color = M.parse_color(match.captures[1])
+	if not color then return nil end
+	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end
 
 return M

@@ -404,12 +404,12 @@ end
 --- @param last_row integer
 --- @param providers witch-colors.ProviderSpec[]
 --- @param provider_count integer
---- @return witch-colors.RowColorMark[]|nil marks
+--- @return witch-colors.RowColorMark[] marks
 --- @return integer count
 function M.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
-    ---@type witch-colors.RowColorMark[]
-    local marks = {}
-    local mark_count = 0
+    ---@type witch-colors.RowColorMark[], integer
+    local marks, mark_count = {}, 0
+
     ---@type table<integer, witch-colors.scanner.MarkEntry[]>
     local by_row = {}
 
@@ -455,8 +455,6 @@ function M.collect_provider_marks(bufnr, first_row, last_row, providers, provide
             end
         end
     end
-
-    if mark_count == 0 then return nil, 0 end
     return marks, mark_count
 end
 
@@ -469,20 +467,19 @@ end
 --- @param lines string[]
 --- @param parsers witch-colors.ParserSpec[]
 --- @param parser_count integer
---- @return witch-colors.RowColorMark[]|nil marks
+--- @return witch-colors.RowColorMark[] marks
 --- @return integer count
 function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
-    if parser_count == 0 then return nil, 0 end
+    if parser_count == 0 then return {}, 0 end
 
-    ---@type witch-colors.RowColorMark[]
-    local marks = {}
-    local mark_count = 0
-    ---@type witch-colors.scanner.MarkEntry[]
-    local line_marks = {}
-    local line_count = 0
+    ---@type witch-colors.RowColorMark[], integer
+    local marks, mark_count = {}, 0
+
+    ---@type witch-colors.scanner.MarkEntry[], integer
+    local line_marks, line_count = {}, 0
+
     ---@type integer
     local row = 0
-
     ---@param mark witch-colors.ColorMark|nil
     local function push_mark(mark)
         if not mark then return end
@@ -545,7 +542,6 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
         end
     end
 
-    if mark_count == 0 then return nil, 0 end
     return marks, mark_count
 end
 

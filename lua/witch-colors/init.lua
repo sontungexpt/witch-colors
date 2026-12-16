@@ -9,12 +9,9 @@ function M.setup(opts)
     --- Disable LSP document color highlighting.
     --- Use Lsp Provider instead.
     vim.api.nvim_create_autocmd("LspAttach", {
-      callback = function(args)
-        local dc = vim.lsp.document_color
-        if dc and dc.enable then
-          dc.enable(false, { bufnr = args.buf })
-        end
-      end,
+        callback = function(args)
+            vim.lsp.document_color.enable(false, { bufnr = args.buf })
+        end,
     })
 
     vim.schedule(M.enable)
@@ -53,34 +50,34 @@ end
 ---@param item table
 ---@return table
 function M.cmp_format(entry, item)
-	return require("witch-colors.util.cmp").format(entry, item)
+    return require("witch-colors.util.cmp").format(entry, item)
 end
 
 ---blink.cmp `kind_icon` component with color swatch support.
 ---@return table
 function M.blink_kind_icon()
-	return {
-		text = function(ctx)
-			local icon = ctx.kind_icon
-			if ctx.item and ctx.item.source_name == "LSP" then
-				local color = require("witch-colors.util.cmp").format(ctx.item.documentation, { kind = ctx.kind })
-				if color and color.abbr and color.abbr ~= "" then
-					icon = color.abbr
-				end
-			end
-			return icon .. (ctx.icon_gap or "")
-		end,
-		highlight = function(ctx)
-			local hl = "BlinkCmpKind" .. (ctx.kind or "")
-			if ctx.item and ctx.item.source_name == "LSP" then
-				local color = require("witch-colors.util.cmp").format(ctx.item.documentation, { kind = ctx.kind })
-				if color and color.abbr_hl_group then
-					hl = color.abbr_hl_group
-				end
-			end
-			return hl
-		end,
-	}
+    return {
+        text = function(ctx)
+            local icon = ctx.kind_icon
+            if ctx.item and ctx.item.source_name == "LSP" then
+                local color = require("witch-colors.util.cmp").format(ctx.item.documentation, { kind = ctx.kind })
+                if color and color.abbr and color.abbr ~= "" then
+                    icon = color.abbr
+                end
+            end
+            return icon .. (ctx.icon_gap or "")
+        end,
+        highlight = function(ctx)
+            local hl = "BlinkCmpKind" .. (ctx.kind or "")
+            if ctx.item and ctx.item.source_name == "LSP" then
+                local color = require("witch-colors.util.cmp").format(ctx.item.documentation, { kind = ctx.kind })
+                if color and color.abbr_hl_group then
+                    hl = color.abbr_hl_group
+                end
+            end
+            return hl
+        end,
+    }
 end
 
 return M

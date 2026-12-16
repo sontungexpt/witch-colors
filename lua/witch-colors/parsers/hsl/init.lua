@@ -12,15 +12,17 @@
 ---   parse_color(value) -> color|nil
 
 local str_match = string.match
+local str_find = string.find
 local str_sub = string.sub
 local str_lower = string.lower
-local str_byte = string.byte
 local tonumber = tonumber
 local HUGE = math.huge
 
 local util = require("witch-colors.parsers.shared")
 local shared = require("witch-colors.parsers.hsl.shared")
-local BYTE = util.BYTE
+
+local match_modern_color_parts = util.match_modern_color_parts
+local match_legacy_color_parts = util.match_legacy_color_parts
 
 local HSL_PATTERNS = { "%f[%a][hH][sS][lL][aA]?(%b())" }
 
@@ -81,112 +83,43 @@ local function parse_alpha(token)
 	return shared.clamp_alpha(value)
 end
 
----Tokenize an HSL function body and capture separators.
----@param body string
----@return string[]|nil tokens
----@return string[]|nil separators
-local function tokenize(body)
-	local tokens, seps = {}, {}
-	local len, pos = #body, 1
+M.pattern = HSL_PATTERNS
 
-	while pos <= len do
-		while pos <= len and util.is_space(str_byte(body, pos)) do pos = pos + 1 end
-		if pos > len then break end
-
-		local start = pos
-		while pos <= len do
-			local b = str_byte(body, pos)
-			if util.is_space(b) or b == BYTE.COMMA or b == BYTE.SLASH then break end
-			pos = pos + 1
-		end
-		if start == pos then return nil, nil end
-		tokens[#tokens + 1] = str_sub(body, start, pos - 1)
-		if pos > len then break end
-
-		local had_space = false
-		while pos <= len and util.is_space(str_byte(body, pos)) do
-			had_space = true
-			pos = pos + 1
-		end
-		if pos > len then break end
-
-		local b = str_byte(body, pos)
-		local sep
-		if b == BYTE.COMMA then sep = ","; pos = pos + 1
-		elseif b == BYTE.SLASH then sep = "/"; pos = pos + 1
-		elseif had_space then sep = " "
-		else return nil, nil end
-
-		if sep ~= " " then
-			while pos <= len and util.is_space(str_byte(body, pos)) do pos = pos + 1 end
-		end
-		if pos > len then return nil, nil end
-
-		local next_b = str_byte(body, pos)
-		if next_b == BYTE.COMMA or next_b == BYTE.SLASH then return nil, nil end
-		seps[#seps + 1] = sep
-	end
-
-	if #tokens < 3 then return nil, nil end
-	return tokens, seps
-end
-
----Parse an HSL/HSLA function body.
----@param value string "(... )"
----@return number|nil h
----@return number|nil s
----@return number|nil l
----@return number|nil alpha
-local function parse_hsl(value)
-	local body = str_match(value, "^%(([^()]*)%)%s*$")
+---Parse an HSL/HSLA color body.
+---@param value string Color body captured from `hsl(...)`/`hsla(...)`, including parens
+---@return witch-colors.Color|nil color Parsed color value, or nil when the body is invalid
+function M.parse_color(value)
+	local body = str_match(value, "^%((.+)%)$")
 	if not body then return nil end
 
-	local tokens, seps = tokenize(body)
-	if not tokens or not seps then return nil end
-
-	local n = #tokens
-	local sep_n = #seps
-	if (n ~= 3 and n ~= 4) or sep_n ~= n - 1 then return nil end
-
-	local has_alpha = n == 4
-	local legacy = seps[1] == ","
+	local legacy = str_find(body, ",", 1, true) ~= nil
+	local t1, t2, t3, t4
 	if legacy then
-		if seps[2] ~= "," or (has_alpha and seps[3] ~= ",") then return nil end
-		for i = 1, n do
-			if str_lower(tokens[i]) == "none" then return nil end -- none not allowed in legacy
-		end
+		t1, t2, t3, t4 = match_legacy_color_parts(body)
 	else
-		if seps[1] ~= " " or seps[2] ~= " " then return nil end
-		if has_alpha then
-			if seps[3] ~= "/" then return nil end
-		elseif sep_n ~= 2 then
+		t1, t2, t3, t4 = match_modern_color_parts(body)
+	end
+	if not t1 then return nil end
+
+	if legacy then
+		-- `none` is not allowed in legacy comma syntax.
+		if str_lower(t1) == "none" or str_lower(t2) == "none" or str_lower(t3) == "none" or (t4 and str_lower(t4) == "none") then
 			return nil
 		end
 	end
 
-	local h = parse_hue(tokens[1])
-	local s = parse_percentage(tokens[2])
-	local l = parse_percentage(tokens[3])
+	local h = parse_hue(t1)
+	local s = parse_percentage(t2)
+	local l = parse_percentage(t3)
 	if h == nil or s == nil or l == nil then return nil end
 
 	local alpha
-	if has_alpha then
-		alpha = parse_alpha(tokens[4])
+	if t4 then
+		alpha = parse_alpha(t4)
 		if alpha == nil then return nil end
 	end
 
-	return h % 360, s, l, alpha
-end
-
-M.pattern = HSL_PATTERNS
-
----Parse an HSL/HSLA color body.
----@param value string "(... )"
----@return witch-colors.Color|nil
-function M.parse_color(value)
-	local h, s, l, alpha = parse_hsl(value)
-	if h == nil then return nil end
-	return shared.to_color(h, s, l, alpha)
+	return shared.to_color(h % 360, s, l, alpha)
 end
 
 ---Resolve an HSL/HSLA match.

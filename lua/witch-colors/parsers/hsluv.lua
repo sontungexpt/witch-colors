@@ -1,7 +1,8 @@
 --- HSLuv parser.
 ---
 --- Supported formats:
----   hsluv(H S% L% / A)
+---   hsluv(H S L)
+---   hsluv(H S L / A)
 ---
 --- Exports:
 ---   pattern -> string[]
@@ -12,36 +13,39 @@ local str_match = string.match
 local shared = require("witch-colors.parsers.shared")
 local hsluv_to_marked = require("witch-colors.util.convert.hsluv").hsluv_to_marked
 
+local match_modern_color_parts = shared.match_modern_color_parts
+local parse_number = shared.parse_number
+local parse_alpha = shared.parse_alpha
+
 ---@class witch-colors.parsers.Hsluv : witch-colors.Parser
 local M = {}
+
 M.pattern = { "%f[%a][hH][sS][lL][uU][vV](%(%s*[%+%-%d%.][^()]*%))" }
 
 ---Parse an HSLuv color body.
----@param value string "(H S L / A)"
+---@param value string Body including parens: "(H S L / A)"
 ---@return witch-colors.Color|nil
 function M.parse_color(value)
 	local body = str_match(value, "^%((.+)%)$")
 	if not body then return nil end
 
-	local t = vim.split(body, "[%s/(),]+", { trimempty = true })
-	if #t < 3 then return nil end
+	local t1, t2, t3, t4 = match_modern_color_parts(body)
+	if not t1 then return nil end
 
-	local h = shared.parse_number(t[1])
-	local s = shared.parse_number(t[2])
-	local l = shared.parse_number(t[3])
+	local h = parse_number(t1)
+	local s = parse_number(t2)
+	local l = parse_number(t3)
 	if not h or not s or not l then return nil end
 
-	local alpha, ok = shared.parse_alpha(t[4])
+	local alpha, ok = parse_alpha(t4)
 	if not ok then return nil end
 
 	return hsluv_to_marked(h, s, l, alpha)
 end
 
----Resolve an HSLuv match.
+---Resolve a match.
 function M.resolve(_, match)
-	local body = match.captures[1]
-	---@cast body string
-	local color = M.parse_color(body)
+	local color = M.parse_color(match.captures[1])
 	if not color then return nil end
 	return { color = color, col_start = match.col_start, col_end = match.col_end }
 end

@@ -33,10 +33,10 @@ M.pattern = { "%f[%a]%a+!%d+[%a%d!]*%f[^%w!]" }
 local rgba_out = { 0, 0, 0, 255 }
 
 ---Convert a parser color (int/hex) to RGB bytes.
----@param color witch-colors.Color
----@return integer? r
----@return integer? g
----@return integer? b
+---@param color witch-colors.Color Color value (marked int or hex string)
+---@return integer? r Red channel (0-255), or nil on invalid color
+---@return integer? g Green channel (0-255), or nil on invalid color
+---@return integer? b Blue channel (0-255), or nil on invalid color
 local function color_to_rgb(color)
 	local rgba
 	local t = type(color)
@@ -50,10 +50,10 @@ local function color_to_rgb(color)
 end
 
 ---Resolve a named color to RGB bytes.
----@param name string
----@return integer? r
----@return integer? g
----@return integer? b
+---@param name string Color name (case-insensitive)
+---@return integer? r Red channel (0-255), or nil when name is unknown
+---@return integer? g Green channel (0-255), or nil when name is unknown
+---@return integer? b Blue channel (0-255), or nil when name is unknown
 local function named_rgb(name)
 	local color = PALETTE[str_lower(name)]
 	if not color then return nil end
@@ -61,16 +61,16 @@ local function named_rgb(name)
 end
 
 ---Linearly mix two RGB colors.
----@param ar integer
----@param ag integer
----@param ab integer
----@param br integer
----@param bg integer
----@param bb integer
----@param p number 0..100 percent of A
----@return integer r
----@return integer g
----@return integer b
+---@param ar integer A red channel (0-255)
+---@param ag integer A green channel (0-255)
+---@param ab integer A blue channel (0-255)
+---@param br integer B red channel (0-255)
+---@param bg integer B green channel (0-255)
+---@param bb integer B blue channel (0-255)
+---@param p number Percent of color A (0..100)
+---@return integer r Mixed red channel (0-255)
+---@return integer g Mixed green channel (0-255)
+---@return integer b Mixed blue channel (0-255)
 local function mix_rgb(ar, ag, ab, br, bg, bb, p)
 	if p <= 0 then return br, bg, bb end
 	if p >= 100 then return ar, ag, ab end
@@ -82,8 +82,8 @@ local function mix_rgb(ar, ag, ab, br, bg, bb, p)
 end
 
 ---Parse xcolor mix expression.
----@param value string
----@return integer? color
+---@param value string Raw xcolor expression (e.g. "red!50", "blue!20!black")
+---@return integer? color Parsed color value, or nil when invalid
 local function parse_xcolor(value)
 	if type(value) ~= "string" or value == "" then return nil end
 	-- Must contain a '!' followed by number

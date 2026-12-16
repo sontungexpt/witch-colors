@@ -16,10 +16,13 @@
   --test6: #000fff;
   --test7: #000fff;
   --test8: #ffffff;
+  --test9: #000fff;
+  --test10: #00f0f0;
 }
 
 .card {
-  fill: var(--test8);
+  fill: var(--test10);
+  fill: var(--test9);
   fill: var(--test);
   color: #fff; /* short hex (enable hex.config.short) */
   background: #112233;

@@ -4,7 +4,11 @@
 --- - `BYTE`: common ASCII/byte constants
 --- - `is_space` / `is_alpha` / `skip_space`: CSS whitespace helpers
 --- - `create_buffer_scan()`: per-buffer changedtick-cached scan helper
---- - `parse_number()` / `parse_alpha()`
+--- - `parse_number()` / `parse_alpha()`: numeric token parsers
+--- - `match_modern_color_parts()` / `match_legacy_color_parts()`: extract
+---   3 channel tokens + an optional alpha token from a color-function body
+
+local str_match = string.match
 
 local M = {}
 
@@ -43,6 +47,8 @@ local BYTE = {
 	AT = 64,
 	UPPER_A = 65,
 	UPPER_F = 70,
+	UPPER_R = 82,
+	UPPER_V = 86,
 	UPPER_Z = 90,
 	OPEN_SQUARE = 91,
 	BACKSLASH = 92,
@@ -51,6 +57,9 @@ local BYTE = {
 	LOWER_A = 97,
 	LOWER_F = 102,
 	LOWER_M = 109,
+	LOWER_R = 114,
+	LOWER_V = 118,
+	LOWER_X = 120,
 	LOWER_Z = 122,
 	OPEN_BRACE = 123,
 	CLOSE_BRACE = 125,
@@ -65,13 +74,14 @@ M.BYTE = BYTE
 ---Check whether a byte is CSS whitespace.
 ---@param byte integer|nil
 ---@return boolean
-function M.is_space(byte)
+local function is_space(byte)
 	return byte == BYTE.SPACE
 		or byte == BYTE.TAB
 		or byte == BYTE.LF
 		or byte == BYTE.CR
 		or byte == BYTE.FF
 end
+M.is_space = is_space
 
 ---Check whether a byte is an ASCII alphabetic character.
 ---@param byte integer|nil
@@ -88,7 +98,7 @@ end
 function M.skip_space(value, pos)
 	local len = #value
 	local start = pos
-	while pos <= len and M.is_space(value:byte(pos)) do
+	while pos <= len and is_space(value:byte(pos)) do
 		pos = pos + 1
 	end
 	return pos, pos > start
@@ -157,7 +167,6 @@ function M.parse_number(tok)
 	return tonumber(n), pct == "%"
 end
 
-
 ---Parse an optional alpha/opacity token.
 ---Missing token is valid (returns nil, true). Percent is normalized to 0..1.
 ---Examples: nil -> (nil, true), "0.5" -> (0.5, true), "50%" -> (0.5, true)
@@ -169,6 +178,61 @@ function M.parse_alpha(tok)
 	local a, ap = M.parse_number(tok)
 	if not a then return nil, false end
 	return ap and (a / 100) or a, true
+end
+
+-- ============================================================================
+-- Color-function component matching
+-- ============================================================================
+-- These helpers split the text *inside* a color function into 4 raw tokens:
+--   channel 1, channel 2, channel 3, and an optional alpha.
+--
+-- They do NOT parse numbers/units; callers use parse_number()/parse_alpha().
+--
+-- Supported syntaxes:
+--   Modern (space):  "L a b"  or  "L a b / A"
+--   Legacy (comma):  "L, a, b" or "L, a, b, A"
+
+local WS = "[ \t\n\r\f]" -- CSS whitespace
+local TOKEN = "([^ \t\n\r\f,/]+)" -- one raw channel/alpha token (stops at whitespace, comma, slash)
+
+-- Modern syntax: `c1 c2 c3 [/ alpha]`
+-- Captures: c1, c2, c3, and the position where optional alpha may begin.
+local MODERN_COMPONENTS = "^" .. WS .. "*" .. TOKEN .. WS .. "+" .. TOKEN .. WS .. "+" .. TOKEN .. WS .. "*()"
+local MODERN_ALPHA = "^/" .. WS .. "*" .. TOKEN .. WS .. "*$"
+
+-- Legacy syntax: `c1, c2, c3 [, alpha]`
+-- Captures: c1, c2, c3, and the position where optional alpha may begin.
+local COMMA_SEP = WS .. "*," .. WS .. "*"
+local LEGACY_COMPONENTS = "^" .. WS .. "*" .. TOKEN .. COMMA_SEP .. TOKEN .. COMMA_SEP .. TOKEN .. WS .. "*()"
+local LEGACY_ALPHA = "^," .. WS .. "*" .. TOKEN .. WS .. "*$"
+
+---Match 3 channel tokens and an optional alpha token from a color-function body.
+---@param body string Text inside the parens
+---@param components_pattern string Lua pattern that captures 3 channel tokens and the alpha start position
+---@param alpha_pattern string Lua pattern that captures the alpha token from the alpha start position
+---@return string|nil c1, string|nil c2, string|nil c3, string|nil alpha
+local function match_channel_tokens(body, components_pattern, alpha_pattern)
+	local c1, c2, c3, pos = str_match(body, components_pattern)
+	if not c1 then return nil end
+	if pos > #body then return c1, c2, c3 end
+
+	local alpha = str_match(body, alpha_pattern, pos)
+	if not alpha then return nil end
+	return c1, c2, c3, alpha
+end
+
+---Match modern space-separated color components: `c1 c2 c3 [/ alpha]`.
+---@param body string Text inside the parens
+---@return string|nil c1, string|nil c2, string|nil c3, string|nil alpha
+function M.match_modern_color_parts(body)
+	return match_channel_tokens(body, MODERN_COMPONENTS, MODERN_ALPHA)
+end
+
+---Match legacy comma-separated color components: `c1, c2, c3 [, alpha]`.
+---@param body string Text inside the parens
+---@return string|nil c1, string|nil c2, string|nil c3, string|nil alpha
+function M.match_legacy_color_parts(body)
+	return match_channel_tokens(body, LEGACY_COMPONENTS, LEGACY_ALPHA)
 end
 
 return M

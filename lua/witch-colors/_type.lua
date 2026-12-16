@@ -49,8 +49,7 @@
 ---@class witch-colors.SemanticColorMark : witch-colors.ColorMark
 ---@field color? witch-colors.Color
 
----@alias witch-colors.PatternMatch.Capture string|integer|nil
----@alias witch-colors.PatternMatch.Captures { n: integer, [integer]: witch-colors.PatternMatch.Capture }
+---@alias witch-colors.PatternMatch.Captures { n: integer, [integer]: any }
 
 ---@class witch-colors.PatternMatch
 ---@field col_start integer 0-based inclusive start column
