@@ -75,6 +75,7 @@
 --- Parser config entry (keyed in `config.parsers`).
 ---@generic C : table
 ---@class witch-colors.ParserSpec<C> : witch-colors.Parser
+---@field name?     string parser name; defaults to its key in `parsers`
 ---@field enabled?  witch-colors.Parser.Enabled `true`, a filetype list/map, or fun(bufnr, filetype): boolean
 ---@field priority? witch-colors.Parser.Priority lower runs first; non-numbers fall back to 999
 ---@field config?   C parser-owned options (validate before use)
@@ -87,6 +88,7 @@
 --- Provider config entry.
 ---@generic C : table
 ---@class witch-colors.ProviderSpec<C> : witch-colors.Provider
+---@field name?     string provider name; defaults to its key in `providers`
 ---@field enabled?  witch-colors.Provider.Enabled `true`, a filetype list/map, or fun(bufnr, filetype): boolean
 ---@field priority? witch-colors.Provider.Priority
 ---@field config?   C provider-owned options (validate before use)

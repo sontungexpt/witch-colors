@@ -112,17 +112,26 @@ local function render_rows(bufnr, first_row, last_row, parsers, parser_count, pr
     -- newly calculated marks. This also removes stale marks.
     Renderer.clear(bufnr, first_row, last_row)
 
+    local sources = {}
+
     if parser_count > 0 then
         local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
         local marks, count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
         if count > 0 then
-            Renderer.render_many(bufnr, marks)
+            sources[#sources + 1] = marks
         end
     end
 
     if provider_count > 0 then
         local marks, count = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
         if count > 0 then
+            sources[#sources + 1] = marks
+        end
+    end
+
+    if #sources > 0 then
+        local marks, count = Scanner.resolve_overlaps(unpack(sources))
+        if count and count > 0 then
             Renderer.render_many(bufnr, marks)
         end
     end
@@ -301,7 +310,6 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
         else
             defer_fn(run_flush_dirty, DEBOUNCE_MS)
         end
-
     end
 
     -- Merge only overlapping or touching intervals. For example, [10, 15)
@@ -511,7 +519,6 @@ function M.refresh(win, immediate)
     end
     schedule_window(win, nil, immediate)
 end
-
 
 --- Enable automatic rendering.
 ---

@@ -1,4 +1,4 @@
-local type, pairs, ipairs = type, pairs, ipairs
+local type, pairs, ipairs, select = type, pairs, ipairs, select
 local getmetatable, setmetatable = getmetatable, setmetatable
 local str_find, str_sub, str_byte = string.find, string.sub, string.byte
 local tbl_pack = table.pack or vim.F.pack_len
@@ -78,41 +78,6 @@ local function is_enabled(setting, bufnr, filetype)
     return false
 end
 
-
---- Resolve a numeric priority (supports function priorities).
----@param spec witch-colors.ParserSpec|witch-colors.ProviderSpec
----@param bufnr integer
----@return integer
-local function priority_of(spec, bufnr)
-    local p = spec.priority
-    if type(p) == "function" then
-        p = p(bufnr)
-    end
-    if type(p) == "number" then
-        return p
-    end
-    return 999
-end
-
---- Insert a spec into a priority-sorted list (ascending; stable on ties).
----@param result (witch-colors.ParserSpec|witch-colors.ProviderSpec)[]
----@param count integer
----@param spec witch-colors.ParserSpec|witch-colors.ProviderSpec
----@param bufnr integer
----@return integer
-local function insert_by_priority(result, count, spec, bufnr)
-    local priority = priority_of(spec, bufnr)
-
-    local pos = count + 1
-    while pos > 1 and priority_of(result[pos - 1], bufnr) > priority do
-        result[pos] = result[pos - 1]
-        pos = pos - 1
-    end
-
-    result[pos] = spec
-    return count + 1
-end
-
 -- ============================================================================
 -- Providers
 -- ============================================================================
@@ -147,7 +112,7 @@ local function detach_provider(provider)
     end
 end
 
---- Get enabled providers sorted by ascending priority.
+--- Get enabled providers.
 ---
 --- Disabled providers that were previously attached are detached.
 ---
@@ -170,15 +135,16 @@ function M.enabled_providers(bufnr)
     local count = 0
     local seen = {}
 
-    for _, provider in pairs(providers) do
+    for name, provider in pairs(providers) do
         if type(provider) == "table" then
             ---@cast provider witch-colors.ProviderSpec
             seen[provider] = true
-
+            provider = lazy(provider)
+            provider.name = provider.name or name
             if is_enabled(provider.enabled, bufnr, filetype) then
-                provider = lazy(provider)
                 attach_provider(provider)
-                count = insert_by_priority(result, count, provider, bufnr)
+                count = count + 1
+                result[count] = provider
             else
                 detach_provider(provider)
             end
@@ -198,7 +164,7 @@ end
 -- Parsers
 -- ============================================================================
 
---- Get enabled parsers sorted by ascending priority.
+--- Get enabled parsers.
 ---
 --- @param bufnr integer
 --- @return witch-colors.ParserSpec[] parsers
@@ -212,10 +178,12 @@ function M.enabled_parsers(bufnr)
 
     local result, count = {}, 0
     local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
-    for _, parser in pairs(parsers) do
+    for name, parser in pairs(parsers) do
         if type(parser) == "table" and is_enabled(parser.enabled, bufnr, filetype) then
             parser = lazy(parser)
-            count = insert_by_priority(result, count, parser, bufnr)
+            parser.name = parser.name or name
+            count = count + 1
+            result[count] = parser
         end
     end
     return result, count
@@ -347,57 +315,131 @@ local function normalize_mark(mark, row)
     return mark --[[@as witch-colors.RowColorMark]]
 end
 
----@class (private) witch-colors.scanner.MarkEntry
----@field mark witch-colors.RowColorMark
----@field len integer
+---@class (private) witch-colors.scanner.MarkCandidate
+---@field mark witch-colors.RowColorMark Normalized mark.
+---@field length integer Mark span length (`col_end - col_start`).
+---@field order integer Stable insertion order.
 
---- Overlap rule for collect: longer span wins.
----@param entries witch-colors.scanner.MarkEntry[]
----@param n integer
----@param s integer
----@param e integer
----@param len integer
----@return boolean accept
----@return boolean has_overlap
-local function can_replace(entries, n, s, e, len)
-    local has_overlap = false
-    for i = 1, n do
-        local cur = entries[i]
-        local m = cur.mark
-        if s < m.col_end and e > m.col_start then
-            if cur.len >= len then
-                return false, false
-            end
-            has_overlap = true
-        end
-    end
-    return true, has_overlap
+---Return true when candidate `a` wins over candidate `b`.
+---@param a_length integer Span length of candidate `a`.
+---@param a_order integer Insertion order of candidate `a` (lower = earlier).
+---@param b_length integer Span length of candidate `b`.
+---@param b_order integer Insertion order of candidate `b` (lower = earlier).
+---@return boolean wins `true` if `a` should replace/beat `b`.
+local function mark_wins(a_length, a_order, b_length, b_order)
+    if a_length ~= b_length then return a_length > b_length end
+    return a_order < b_order
 end
 
----@param entries witch-colors.scanner.MarkEntry[]
----@param n integer
----@param s integer
----@param e integer
----@return integer
-local function remove_overlaps(entries, n, s, e)
-    local i = 1
-    while i <= n do
-        local m = entries[i].mark
-        if s < m.col_end and e > m.col_start then
-            entries[i] = entries[n]
-            entries[n] = nil
-            n = n - 1
-        else
-            i = i + 1
+--- Resolve overlaps across multiple mark lists.
+---
+--- Each argument is a mark list (`witch-colors.RowColorMark[]`).
+--- All marks are merged by row and resolved with a single rule:
+---   1. longer span wins
+---   2. earlier mark order wins (stable)
+---
+--- Complexity:
+---   N = total marks, R = touched rows, B = max kept marks per row bucket.
+---   Time:  O(N * B) average, O(N^2) worst case (many overlaps on one row).
+---   Space: O(N + R).
+---
+---@param ... witch-colors.RowColorMark[] Mark lists to merge and resolve.
+---@return witch-colors.RowColorMark[] marks Resolved marks with overlaps removed.
+---@return integer count Number of marks in `marks`.
+function M.resolve_overlaps(...)
+    ---@type table<integer, witch-colors.scanner.MarkCandidate[]>
+    local by_row = {}
+
+    ---@type integer[]
+    local rows, row_count = {}, 0
+    local order = 0
+
+    local list_count = select("#", ...)
+    for list_index = 1, list_count do
+        local marks = select(list_index, ...)
+        if marks then
+            for i = 1, #marks do
+                local mark = marks[i]
+                local row = mark.row
+                local col_start = mark.col_start
+                local col_end = mark.col_end
+                if col_end > col_start then
+                    order = order + 1
+
+                    local bucket = by_row[row]
+                    if not bucket then
+                        bucket = {}
+                        by_row[row] = bucket
+                        row_count = row_count + 1
+                        rows[row_count] = row
+                    end
+
+                    local length = col_end - col_start
+                    local n = #bucket
+                    local accept = true
+                    local has_overlap = false
+
+                    for j = 1, n do
+                        local cur = bucket[j]
+                        local cur_mark = cur.mark
+                        if col_start < cur_mark.col_end and col_end > cur_mark.col_start then
+                            -- Existing mark wins => reject candidate.
+                            if mark_wins(cur.length, cur.order, length, order) then
+                                accept = false
+                                break
+                            end
+                            has_overlap = true
+                        end
+                    end
+
+                    if accept then
+                        if has_overlap then
+                            local j = 1
+                            while j <= n do
+                                local cur_mark = bucket[j].mark
+                                if col_start < cur_mark.col_end and col_end > cur_mark.col_start then
+                                    bucket[j] = bucket[n]
+                                    bucket[n] = nil
+                                    n = n - 1
+                                else
+                                    j = j + 1
+                                end
+                            end
+                        end
+
+                        bucket[n + 1] = {
+                            mark = mark,
+                            length = length,
+                            order = order,
+                        }
+                    end
+                end
+            end
         end
     end
-    return n
+
+    if row_count == 0 then return {}, 0 end
+    if row_count > 1 then
+        table.sort(rows)
+    end
+
+    ---@type witch-colors.RowColorMark[]
+    local out = {}
+    local out_count = 0
+    for i = 1, row_count do
+        local bucket = by_row[rows[i]]
+        for j = 1, #bucket do
+            out_count = out_count + 1
+            out[out_count] = bucket[j].mark
+        end
+    end
+
+    return out, out_count
 end
 
 --- Collect color marks from providers for a visible range.
 ---
 --- Providers are cache/event-driven: `provide()` must read cached data only.
---- Overlaps: longer span wins.
 ---
 --- @param bufnr integer
 --- @param first_row integer
@@ -407,11 +449,9 @@ end
 --- @return witch-colors.RowColorMark[] marks
 --- @return integer count
 function M.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
-    ---@type witch-colors.RowColorMark[], integer
-    local marks, mark_count = {}, 0
-
-    ---@type table<integer, witch-colors.scanner.MarkEntry[]>
-    local by_row = {}
+    ---@type witch-colors.RowColorMark[]
+    local marks = {}
+    local mark_count = 0
 
     for i = 1, provider_count do
         local provider = providers[i]
@@ -423,44 +463,18 @@ function M.collect_provider_marks(bufnr, first_row, last_row, providers, provide
                     local mark = provided[j]
                     local row = mark.row
                     if type(row) == "number" and row >= first_row and row < last_row then
-                        local s, e = mark.col_start, mark.col_end
-                        local len = e - s
-                        local bucket = by_row[row]
-                        local n = bucket and #bucket or 0
-                        local accept, has_overlap = true, false
-                        if bucket then
-                            accept, has_overlap = can_replace(bucket, n, s, e, len)
-                        end
-                        if accept then
-                            if not bucket then
-                                bucket = {}
-                                by_row[row] = bucket
-                            elseif has_overlap then
-                                n = remove_overlaps(bucket, n, s, e)
-                            end
-                            bucket[n + 1] = { mark = normalize_mark(mark, row), len = len }
-                        end
+                        mark_count = mark_count + 1
+                        marks[mark_count] = normalize_mark(mark, row)
                     end
                 end
             end
         end
     end
 
-    for row = first_row, last_row - 1 do
-        local bucket = by_row[row]
-        if bucket then
-            for i = 1, #bucket do
-                mark_count = mark_count + 1
-                marks[mark_count] = bucket[i].mark
-            end
-        end
-    end
     return marks, mark_count
 end
 
 --- Collect normalized color marks for a line range.
----
---- Overlaps: longer span wins.
 ---
 --- @param bufnr integer
 --- @param first_row integer 0-based inclusive
@@ -472,51 +486,35 @@ end
 function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
     if parser_count == 0 then return {}, 0 end
 
-    ---@type witch-colors.RowColorMark[], integer
-    local marks, mark_count = {}, 0
-
-    ---@type witch-colors.scanner.MarkEntry[], integer
-    local line_marks, line_count = {}, 0
-
-    ---@type integer
-    local row = 0
-    ---@param mark witch-colors.ColorMark|nil
-    local function push_mark(mark)
-        if not mark then return end
-        local s, e = mark.col_start, mark.col_end
-        local len = e - s
-        local accept, has_overlap = can_replace(line_marks, line_count, s, e, len)
-        if not accept then return end
-        if has_overlap then
-            line_count = remove_overlaps(line_marks, line_count, s, e)
-        end
-        line_count = line_count + 1
-        line_marks[line_count] = { mark = normalize_mark(mark, row), len = len }
-    end
+    ---@type witch-colors.RowColorMark[]
+    local marks = {}
+    local mark_count = 0
 
     for line_index = 1, #lines do
         local line = lines[line_index]
-        row = first_row + line_index - 1
-        line_count = 0
+        local row = first_row + line_index - 1
 
         for parser_index = 1, parser_count do
             local parser = parsers[parser_index]
-            ---@cast parser witch-colors.ParserSpec
             local parse = parser.parse
             local patterns = parser.pattern
             local resolve = parser.resolve
-            local dynamic_patterns = type(patterns) == "function"
+            local is_dynamic_patterns = type(patterns) == "function"
 
             if parse then
                 local parsed = parse(parser, line, bufnr, row)
                 if parsed then
                     for i = 1, #parsed do
-                        push_mark(parsed[i])
+                        local mark = parsed[i]
+                        if mark then
+                            mark_count = mark_count + 1
+                            marks[mark_count] = normalize_mark(mark, row)
+                        end
                     end
                 end
             end
 
-            if dynamic_patterns then
+            if is_dynamic_patterns then
                 --- @cast patterns function
                 patterns = patterns(parser, line, bufnr, row)
             end
@@ -538,17 +536,12 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
                         end
 
                         if mark then
-                            push_mark(mark)
+                            mark_count = mark_count + 1
+                            marks[mark_count] = normalize_mark(mark, row)
                         end
                     end
                 end
             end
-        end
-
-        for i = 1, line_count do
-            mark_count = mark_count + 1
-            marks[mark_count] = line_marks[i].mark
-            line_marks[i] = nil
         end
     end
 
