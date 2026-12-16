@@ -8,10 +8,10 @@
 ---   #RGBA      #f538  (config.short = true)
 ---
 --- Exports:
----   pattern(parser) -> string[]
----   resolve(parser, match) -> mark|nil
+---   parse(parser, line) -> mark[]|nil
 ---   parse_color(value) -> color|nil
 local str_byte = string.byte
+local str_find = string.find
 local str_sub = string.sub
 local tonumber = tonumber
 
@@ -21,9 +21,23 @@ local tonumber = tonumber
 ---@class witch-colors.parsers.Hex : witch-colors.Parser
 local M = {}
 
-local HEX_0X = "%f[%w]0[xX]%x%x%x%x%x%x%f[^%w_-]"
-local HEX_HASH_LONG = "%f[#]#%x%x%x%x%x%x%x?%x?%f[^%w_-]" -- #RRGGBB / #RRGGBBAA (7 rejected)
-local HEX_HASH_ANY = "%f[#]#%x+%f[^%w_-]" -- #RGB/#RGBA/#RRGGBB/#RRGGBBAA (validated)
+--- This parser is hot path so we define local byte values directly to avoid unnecessary require("witch-colors.parsers.shared")
+
+-- Byte classes stored in CLASS; bytes with no class are nil.
+local SYMBOL = 1 -- "_" or "-"
+local LETTER = 2 -- G-Z, g-z
+local HEXDIGIT = 3 -- 0-9, A-F, a-f
+
+local HASH = 35 -- '#'
+local ZERO = 48 -- '0'
+
+local CLASS = {} ---@type table<integer, integer>
+for b = ZERO, 57 do CLASS[b] = HEXDIGIT end -- 0-9
+for b = 65, 90 do -- A-Z, plus a-z at +32
+	local class = b <= 70 and HEXDIGIT or LETTER -- 70 = 'F'
+	CLASS[b], CLASS[b + 32] = class, class
+end
+CLASS[45], CLASS[95] = SYMBOL, SYMBOL -- '-', '_'
 
 ---Parse a hex color value.
 ---@param value string
@@ -33,43 +47,69 @@ function M.parse_color(value)
 	local len = #value
 	local b = str_byte(value, 1)
 
-	if b == 35 then -- '#'
-		if (len == 4 or len == 5 or len == 7 or len == 9) then
-			local n = tonumber(str_sub(value, 2), 16)
-			if n and n >= 0 then return value end
+	if b == HASH then
+		if (len == 4 or len == 5 or len == 7 or len == 9) and str_find(value, "^%x+$", 2) then
+			return value
 		end
-		return nil
-	end
-
-	if b == 48 and len == 8 then -- '0'
+	elseif b == ZERO and len == 8 then
 		local b2 = str_byte(value, 2)
-		if b2 == 120 or b2 == 88 then -- x / X
-			local n = tonumber(str_sub(value, 3), 16)
-			if n and n >= 0 then return n end
+		if (b2 == 120 or b2 == 88) and str_find(value, "^%x+$", 3) then -- x / X
+			return tonumber(str_sub(value, 3), 16)
 		end
 	end
 
 	return nil
 end
 
----Return hex patterns (optionally including short #RGB/#RGBA).
+---Scan a line for hex colors.
 ---@param parser witch-colors.ParserSpec
----@return string[]
-function M.pattern(parser)
+---@param line string
+---@return witch-colors.SemanticColorMark[]|nil
+function M.parse(parser, line)
 	local config = parser.config
-	local hash = (type(config) == "table" and config.short == true) and HEX_HASH_ANY or HEX_HASH_LONG
-	return { HEX_0X, hash }
-end
+	local short = type(config) == "table" and config.short == true
+	local marks ---@type witch-colors.SemanticColorMark[]?
 
----Resolve a hex color match.
-function M.resolve(_, match)
-	local color = M.parse_color(match.value)
-	if color == nil then return nil end
-	return {
-		color = color,
-		col_start = match.col_start,
-		col_end = match.col_end,
-	}
+	-- '#' forms. Plain find skips straight to candidates.
+	local i = str_find(line, "#", 1, true)
+	while i do
+		local j = i + 1
+		while CLASS[str_byte(line, j)] == HEXDIGIT do j = j + 1 end
+		local digits = j - i - 1
+
+		if (digits == 6 or digits == 8 or (short and (digits == 3 or digits == 4)))
+			and not CLASS[str_byte(line, j)]
+			and (i == 1 or str_byte(line, i - 1) ~= HASH)
+		then
+			marks = marks or {}
+			marks[#marks + 1] = { color = str_sub(line, i, j - 1), col_start = i - 1, col_end = j - 1 }
+		end
+
+		i = str_find(line, "#", j, true)
+	end
+
+	-- 0x forms: search for the 'x', then check around it.
+	for x = 1, 2 do
+		local needle = x == 1 and "x" or "X"
+		local p = str_find(line, needle, 2, true)
+		while p do
+			local s = p - 1
+			if str_byte(line, s) == ZERO
+				and (s == 1 or (CLASS[str_byte(line, s - 1)] or 0) < LETTER)
+				and not CLASS[str_byte(line, p + 7)]
+			then
+				local k = p + 1
+				while k <= p + 6 and CLASS[str_byte(line, k)] == HEXDIGIT do k = k + 1 end
+				if k == p + 7 then
+					marks = marks or {}
+					marks[#marks + 1] = { color = tonumber(str_sub(line, p + 1, p + 6), 16), col_start = s - 1, col_end = p + 6 }
+				end
+			end
+			p = str_find(line, needle, p + 1, true)
+		end
+	end
+
+	return marks
 end
 
 return M

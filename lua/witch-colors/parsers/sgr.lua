@@ -861,6 +861,7 @@ end
 -- ============================================================================
 
 ---@class witch-colors.parsers.Sgr : witch-colors.Parser
+---@field config? witch-colors.parsers.Sgr.Config
 local M = {
 	pattern = function(parser)
 		if read_config(parser).raw_c1 then

@@ -12,6 +12,7 @@ local M = {}
 -- Constants
 -- ============================================================================
 
+---@enum witch-colors.parsers.shared.Byte
 local BYTE = {
 	TAB = 9,
 	LF = 10,

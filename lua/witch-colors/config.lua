@@ -89,66 +89,77 @@ local config = {
             config = { short = false },
         },
 
+        ---@type witch-colors.ParserSpec
         rgb = {
             path = "witch-colors.parsers.rgb",
             priority = 3,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         hsl = {
             path = "witch-colors.parsers.hsl",
             priority = 4,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         hsl_bare = {
             path = "witch-colors.parsers.hsl.bare",
             priority = 5,
             enabled = css_like_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         hwb = {
             path = "witch-colors.parsers.hwb",
             priority = 5,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         lab = {
             path = "witch-colors.parsers.lab",
             priority = 5,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         lch = {
             path = "witch-colors.parsers.lch",
             priority = 5,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         oklab = {
             path = "witch-colors.parsers.oklab",
             priority = 5,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         oklch = {
             path = "witch-colors.parsers.oklch",
             priority = 5,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         hsluv = {
             path = "witch-colors.parsers.hsluv",
             priority = 5,
             enabled = css_and_js_enabled,
         },
 
+        ---@type witch-colors.ParserSpec
         css_named = {
             path = "witch-colors.parsers.css-named",
             enabled = css_like_enabled,
             priority = 6,
         },
 
+        ---@type witch-colors.ParserSpec
         xcolor = {
             path = "witch-colors.parsers.xcolor",
             enabled = {
@@ -160,12 +171,14 @@ local config = {
             priority = 6,
         },
 
+        ---@type witch-colors.ParserSpec
         mix = {
             path = "witch-colors.parsers.mix",
             enabled = css_preprocessor_enabled,
             priority = 6,
         },
 
+        ---@type witch-colors.ParserSpec
         var = {
             path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
@@ -201,6 +214,7 @@ local config = {
             },
         },
 
+        ---@type witch-colors.ParserSpec
         tailwind = {
             path = "witch-colors.parsers.tailwind",
             enabled = css_and_js_enabled,
@@ -209,6 +223,7 @@ local config = {
     },
 
     providers = {
+        ---@type witch-colors.ProviderSpec
         lsp = {
             path = "witch-colors.providers.lsp",
             enabled = false,

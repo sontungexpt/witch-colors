@@ -327,7 +327,7 @@ require("witch-colors").setup({
 | `css_named` | `red`, `rebeccapurple`, ... | CSS-like filetypes | Case-insensitive |
 | `xcolor` | `red!50`, `blue!20!black` | `tex`, `plaintex`, `latex`, `bib` | LaTeX xcolor mix syntax |
 | `mix` | `mix(#fff, #000, 50%)` | `scss`, `sass`, `less`, `stylus` | Sass/Less/Stylus color blend |
-| `variables` | `var(--name)`, `$name` | CSS-like + Script | Resolves `--var`/`$sass` refs (fallbacks, nested `var()`, interpolation); async cached local/HTTP `@import`/`@use`/`@forward` |
+| `var` | `var(--name)`, `$name` | CSS-like + Script | Resolves `--var`/`$sass` refs (fallbacks, nested `var()`, interpolation); async cached local/HTTP `@import`/`@use`/`@forward` |
 | `sgr` | ANSI/SGR escape codes | `log`, `text`, `conf`, `config`, `sh`, `bash`, `zsh`, `fish` | Foreground/background/underline colors |
 | `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.json` colors (async, cached) |
 
