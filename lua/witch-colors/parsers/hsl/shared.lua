@@ -1,6 +1,12 @@
 --- Shared helpers for HSL parsers (hue/unit conversion, clamping, color build).
 
 local min, max = math.min, math.max
+local str_match = string.match
+local str_sub = string.sub
+local str_lower = string.lower
+local tonumber = tonumber
+local HUGE = math.huge
+
 local hsl_to_marked = require("witch-colors.util.convert.hsl").hsl_to_marked
 
 local M = {}
@@ -39,6 +45,69 @@ end
 ---@return integer
 function M.to_color(h, s, l, alpha)
 	return hsl_to_marked(h % 360, s, l, alpha)
+end
+
+---Parse a CSS number token and return value + unit suffix.
+---Supports exponent notation (e.g. 1e2, 1.2e-3).
+---@param token string
+---@return number|nil value
+---@return string|nil unit Lowercased unit suffix ("" when none)
+function M.parse_number(token)
+	local number = str_match(token, "^[+-]?%d*%.?%d+[eE][+-]?%d+")
+		or str_match(token, "^[+-]?%d+%.?%d*[eE][+-]?%d+")
+		or str_match(token, "^[+-]?%d*%.?%d+")
+		or str_match(token, "^[+-]?%d+%.?%d*")
+	if not number then return nil, nil end
+
+	local value = tonumber(number)
+	if value == nil or value ~= value or value == HUGE or value == -HUGE then
+		return nil, nil
+	end
+	return value, str_lower(str_sub(token, #number + 1))
+end
+
+---Parse a hue token (deg/grad/rad/turn/number, optionally "none").
+---@param token string
+---@param allow_none boolean
+---@return number|nil degrees
+function M.parse_hue_token(token, allow_none)
+	local lower = str_lower(token)
+	if allow_none and lower == "none" then return 0 end
+
+	local value, unit = M.parse_number(lower)
+	if value == nil or unit == nil then return nil end
+	return M.hue_to_deg(value, unit)
+end
+
+---Parse a percentage token (e.g. "50%"), optionally "none".
+---@param token string
+---@param allow_none boolean
+---@return number|nil
+function M.parse_percentage_token(token, allow_none)
+	local lower = str_lower(token)
+	if allow_none and lower == "none" then return 0 end
+
+	local value, unit = M.parse_number(lower)
+	if value == nil or unit ~= "%" then return nil end
+	return M.clamp_percent(value)
+end
+
+---Parse an alpha token (number or percent), optionally "none".
+---@param token string
+---@param allow_none boolean
+---@return number|nil
+function M.parse_alpha_token(token, allow_none)
+	local lower = str_lower(token)
+	if allow_none and lower == "none" then return 1 end
+
+	local value, unit = M.parse_number(lower)
+	if value == nil or unit == nil then return nil end
+	if unit == "%" then
+		value = value / 100
+	elseif unit ~= "" then
+		return nil
+	end
+	return M.clamp_alpha(value)
 end
 
 return M
