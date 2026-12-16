@@ -97,67 +97,58 @@ require("witch-colors").setup({
 
   -- Built-in parsers.
   -- enabled accepts: true | false | { "ft", ... } | { ft = true, ... } | function(bufnr, filetype): boolean
+  -- priority is optional (number | fun(spec, bufnr): number). Lower wins. Default: math.huge.
+  -- Priority is shared between parser and provider results (not separate spaces).
   parsers = {
     hex = {
       path = "witch-colors.parsers.hex",
       enabled = true,
-      priority = 1,
       config = { short = false }, -- set true to support #RGB / #RGBA
     },
 
     rgb = {
       path = "witch-colors.parsers.rgb",
       enabled = css_and_js_enabled,
-      priority = 3,
     },
 
     hsl = {
       path = "witch-colors.parsers.hsl",
       enabled = css_and_js_enabled,
-      priority = 4,
     },
 
     hsl_bare = {
       path = "witch-colors.parsers.hsl.bare",
       enabled = css_like_enabled,
-      priority = 5,
     },
 
     hwb = {
       path = "witch-colors.parsers.hwb",
       enabled = css_and_js_enabled,
-      priority = 5,
     },
     lab = {
       path = "witch-colors.parsers.lab",
       enabled = css_and_js_enabled,
-      priority = 5,
     },
     lch = {
       path = "witch-colors.parsers.lch",
       enabled = css_and_js_enabled,
-      priority = 5,
     },
     oklab = {
       path = "witch-colors.parsers.oklab",
       enabled = css_and_js_enabled,
-      priority = 5,
     },
     oklch = {
       path = "witch-colors.parsers.oklch",
       enabled = css_and_js_enabled,
-      priority = 5,
     },
     hsluv = {
       path = "witch-colors.parsers.hsluv",
       enabled = css_and_js_enabled,
-      priority = 5,
     },
 
     css_named = {
       path = "witch-colors.parsers.css-named",
       enabled = css_like_enabled,
-      priority = 6,
     },
 
     xcolor = {
@@ -168,19 +159,16 @@ require("witch-colors").setup({
         latex = true,
         bib = true,
       },
-      priority = 6,
     },
 
     mix = {
       path = "witch-colors.parsers.mix",
       enabled = css_preprocessor_enabled,
-      priority = 6,
     },
 
     var = {
       path = "witch-colors.parsers.var",
       enabled = css_and_js_enabled,
-      priority = 8,
     },
 
     sgr = {
@@ -195,7 +183,6 @@ require("witch-colors").setup({
         zsh = true,
         fish = true,
       },
-      priority = 7,
       config = {
         -- Raw 0x9B can be a UTF-8 continuation byte.
         raw_c1 = false,
@@ -214,7 +201,6 @@ require("witch-colors").setup({
     tailwind = {
       path = "witch-colors.parsers.tailwind",
       enabled = css_and_js_enabled,
-      priority = 10,
     },
   },
 
@@ -223,7 +209,6 @@ require("witch-colors").setup({
     lsp = {
       path = "witch-colors.providers.lsp",
       enabled = false,
-      priority = 100,
     },
   },
 })
@@ -301,6 +286,11 @@ require("witch-colors").setup({
 - Use a **parser** when the color is written in the buffer text (hex/rgb/tokens/classes/variables/etc.).
 - Use a **provider** when colors come from an external source that returns positioned color ranges/items (LSP `documentColor`, CLI/tool output, generated data).
 
+**Priority (shared):**
+- Parsers and providers share the **same** priority space. There is no separate "parser priority" vs "provider priority".
+- When marks overlap, resolution compares all collected marks together (lower `priority` wins, then longer range, then leftmost).
+- Default priority is `math.huge` for both parsers and providers, so by default they are treated equally. Only set `priority` when you really need to control which source wins an overlap.
+
 **Async note (important):**
 - `provide()` / parser `resolve()` / `parse()` are called during rendering and should return quickly (usually from cache).
 - Both **parsers and providers** can support async work: fetch/read in background, cache the result, then call `require("witch-colors").invalidate(bufnr)` (buffer) or `require("witch-colors").invalidate(bufnr, first_row, last_row)` (specific range) to refresh. Visible rows are rendered automatically.
@@ -372,7 +362,7 @@ If both are set, `parse` is used.
 my_parser = {
   path = "my.module",          -- optional: lazy-load parser module
   enabled = true,               -- true | { "css", "lua" } | function(bufnr, ft)
-  priority = 20,                -- lower runs first (default fallback: 999)
+  priority = 20,                -- optional: lower wins (default: math.huge). Shared with providers.
 
   -- Option A: pattern + resolve
   pattern = "my%-color%-%w+",   -- string | string[] | function(parser, line, bufnr, row)
@@ -445,7 +435,7 @@ require("witch-colors").setup({
 my_provider = {
   path = "my.module",          -- optional: lazy-load provider module
   enabled = true,               -- true | { "lua" } | function(bufnr, ft)
-  priority = 100,               -- lower runs first
+  priority = 100,               -- optional: lower wins (default: math.huge). Shared with parsers.
 
   attach = function(provider) end, -- optional: called once when enabled
   detach = function(provider) end, -- optional: called when disabled
