@@ -109,7 +109,7 @@ do
 	---support external invalidation (e.g. dependency/file state changed).
 	---
 	---@generic R
-	---@return fun(bufnr: integer, build: fun(bufnr: integer): R, is_valid: nil|fun(value: R): nil|boolean): R
+	---@return fun(bufnr: integer, build: fun(bufnr: integer, cached: R|nil): R, is_cache_valid: nil|fun(value: R): nil|boolean): R
 	function M.create_buffer_scan()
 		---@type table<integer, { tick: integer, value: any }>
 		local scans = {}
@@ -127,14 +127,13 @@ do
 			})
 		end
 
-		return function(bufnr, build, is_valid)
+		return function(bufnr, build, is_cache_valid)
 			local tick = vim.api.nvim_buf_get_changedtick(bufnr)
 			local cached = scans[bufnr]
-			if cached and cached.tick == tick and (is_valid == nil or is_valid(cached.value)) then
+			if cached and cached.tick == tick and (is_cache_valid == nil or is_cache_valid(cached.value)) then
 				return cached.value
 			end
-
-			local value = build(bufnr)
+			local value = build(bufnr, cached and cached.value)
 			scans[bufnr] = { tick = tick, value = value }
 			return value
 		end
@@ -169,21 +168,6 @@ function M.parse_alpha(tok)
 	local a, ap = M.parse_number(tok)
 	if not a then return nil, false end
 	return ap and (a / 100) or a, true
-end
-
----Invalidate visible (window-displayed) buffers (scheduled).
----@return nil
-function M.invalidate_loaded_buffers()
-	vim.schedule(function()
-		local wc = require("witch-colors")
-		local bufs = vim.api.nvim_list_bufs()
-		for i = 1, #bufs do
-			local bufnr = bufs[i]
-			if vim.api.nvim_buf_is_loaded(bufnr) and vim.fn.bufwinid(bufnr) ~= -1 then
-				wc.invalidate(bufnr)
-			end
-		end
-	end)
 end
 
 return M

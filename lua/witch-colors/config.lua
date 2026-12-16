@@ -81,7 +81,7 @@ local config = {
     },
 
     parsers = {
-        ---@type witch-colors.ParserSpec<witch-colors.parsers.hex.Config>
+        ---@type witch-colors.ParserSpec<witch-colors.parsers.Hex.Config>
         hex = {
             path = "witch-colors.parsers.hex",
             enabled = true,
@@ -167,12 +167,12 @@ local config = {
         },
 
         variables = {
-            path = "witch-colors.parsers.variables",
+            path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
             priority = 8,
         },
 
-        ---@type witch-colors.ParserSpec<witch-colors.parsers.sgr.Config>
+        ---@type witch-colors.ParserSpec<witch-colors.parsers.Sgr.Config>
         sgr = {
             path = "witch-colors.parsers.sgr",
             enabled = {

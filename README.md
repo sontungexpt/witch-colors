@@ -17,7 +17,7 @@ Easy to use, easy to configure, easy to extend.
 - 🎨 **Inline, real-color preview** — see the actual color as you type (`swatch`, `fg`, or `bg`), not just text guesses
 - 🔎 **Wide format coverage** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, Sass/Less `mix()`, LaTeX `xcolor` mixes (`red!50`)
 - ⚡ **Async variable resolution (no blocking)** — resolves `var(--name)` / `$name` by real source flow (current buffer + `@import`/`@use`/`@forward`), with cached local file + HTTP imports and stale-while-revalidate refresh
-- 🧭 **Project-aware Tailwind colors** — merges builtin palette with `tailwind.config.{json,lua}` colors (loaded async & cached)
+- 🧭 **Project-aware Tailwind colors** — merges builtin palette with `tailwind.config.json` colors (loaded async & cached)
 - 🧠 **Smart by default** — parsers/providers run only where they make sense (filetype-aware `enabled`, per-buffer control, visible-range rendering)
 - 🔌 **LSP document colors (optional)** — use the built-in provider instead of Neovim’s `vim.lsp.document_color`
 - 🛠️ **Extensible & async-friendly** — add custom parsers/providers, call `invalidate()` when background work finishes, plus built-in `blink.cmp` / `nvim-cmp` color helpers
@@ -287,7 +287,7 @@ require("witch-colors").setup({
 
 **Async note (important):**
 - `provide()` / parser `resolve()` / `parse()` are called during rendering and should return quickly (usually from cache).
-- Both **parsers and providers** can support async work: fetch/read in background, cache the result, then call `require("witch-colors").invalidate(bufnr, first_row, last_row)` (or whole buffer) to refresh.
+- Both **parsers and providers** can support async work: fetch/read in background, cache the result, then call `require("witch-colors").invalidate(bufnr)` (buffer) or `require("witch-colors").invalidate(bufnr, first_row, last_row)` (specific range) to refresh. Visible rows are rendered automatically.
 - Use a provider when the source already gives color *ranges*. Use a parser when you need to *detect/parse text* in lines.
 
 ## Built-in parsers
@@ -313,7 +313,7 @@ require("witch-colors").setup({
 | `mix` | `mix(#fff, #000, 50%)` | `scss`, `sass`, `less`, `stylus` | Sass/Less/Stylus color blend |
 | `variables` | `var(--name)`, `$name` | CSS-like + Script | Follows real source flow; async cached local/HTTP `@import`/`@use`/`@forward` |
 | `sgr` | ANSI/SGR escape codes | `log`, `text`, `conf`, `config`, `sh`, `bash`, `zsh`, `fish` | Foreground/background/underline colors |
-| `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.{json,lua}` colors (async, cached) |
+| `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.json` colors (async, cached) |
 
 ## Custom parsers
 
@@ -491,7 +491,7 @@ require("witch-colors").setup(opts?)   -- start / configure
 require("witch-colors").enable()       -- enable highlighting
 require("witch-colors").disable()      -- disable highlighting
 require("witch-colors").refresh()      -- refresh current window
-require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- re-render range (useful for providers)
+require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- re-render buffer/range (visible rows only)
 ```
 
 ## LSP document colors

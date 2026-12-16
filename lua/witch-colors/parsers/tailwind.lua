@@ -8,10 +8,9 @@
 ---
 --- Notes:
 --- - Uses builtin Tailwind palette as fallback.
---- - Discovers tailwind.config.json / tailwind.config.lua from the buffer directory.
+--- - Discovers tailwind.config.json from the buffer directory (nearest project root).
 --- - Reads theme.colors and theme.extend.colors.
---- - Does not execute JavaScript or TypeScript configs.
---- - Lua configs are executed and should only be used when trusted.
+--- - JS/TS tailwind config files are not supported (not executable in Lua runtime).
 
 local api = vim.api
 local uv = vim.uv
@@ -21,14 +20,15 @@ local str_sub = string.sub
 local tbl_type = type
 local tbl_pairs = pairs
 
+local lifecycle = require("witch-colors.lifecycle")
 local file = require("witch-colors.util.file")
-local shared = require("witch-colors.parsers.shared")
 local PALETTE = require("witch-colors.palette.tailwind")
 
----@class witch-colors.Parser.Tailwind : witch-colors.Parser
+---@class witch-colors.parsers.Tailwind : witch-colors.Parser
 local M = {}
+local PARSER_TAG = "witch-colors.parsers.tailwind"
 
-local PREFIXES = {
+local SUPPORTED_PREFIXES = {
     ["ring-offset"] = true,
     placeholder = true,
     decoration = true,
@@ -52,65 +52,52 @@ M.pattern = {
     "%f[%w]([%a]+)%-([%a][%w%-]*)%f[^%w%-]",
 }
 
-local CONFIG_NAMES = {
-    "tailwind.config.json",
-    "tailwind.config.lua",
-}
+local CONFIG_FILENAME = "tailwind.config.json"
 
 local ROOT_MARKERS = {
     ".git",
-    "tailwind.config.json",
-    "tailwind.config.lua",
+    CONFIG_FILENAME,
+    "package.json",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lockb",
+    "bun.lock",
+    "pnpm-workspace.yaml",
+    "postcss.config.js",
+    "postcss.config.cjs",
+    "postcss.config.mjs",
+    "postcss.config.ts",
 }
 
-local PARSER_TAG = "witch-colors.parsers.tailwind"
 
 ---@type table<string, table<string, string>>
 local config_palette_cache = file.register_derived({})
 
 ---@type table<integer, { dir: string, path: string|false }>
 local buffer_config_cache = {}
-
-local group = api.nvim_create_augroup("witch-colors.parsers.tailwind", {
-    clear = true,
-})
-
 api.nvim_create_autocmd("BufWipeout", {
-    group = group,
+    group = api.nvim_create_augroup("witch-colors.parsers.tailwind", { clear = true }),
     callback = function(args)
         buffer_config_cache[args.buf] = nil
     end,
 })
 
----Find the nearest Tailwind config, stopping at the nearest project root.
+---Find the nearest tailwind.config.json, stopping at the nearest project root.
 ---@param dir string
 ---@return string|nil
 local function find_config_path(dir)
     local root = fs.root(dir, ROOT_MARKERS) or dir
 
-    local paths = fs.find(CONFIG_NAMES, {
+    local paths = fs.find(CONFIG_FILENAME, {
         path = dir,
         upward = true,
         type = "file",
-        limit = 2,
+        limit = 1,
         stop = root,
     })
 
-    local first = paths[1]
-    if not first then
-        return nil
-    end
-
-    local second = paths[2]
-    if second and fs.dirname(first) == fs.dirname(second) then
-        local json_path = fs.joinpath(fs.dirname(first), CONFIG_NAMES[1])
-
-        if second == json_path then
-            return second
-        end
-    end
-
-    return first
+    return paths[1]
 end
 
 ---Get the config path associated with a buffer.
@@ -192,33 +179,14 @@ local function normalize_palette(config)
     return result
 end
 
----Parse color definitions from a Tailwind config file.
----@param path string
+---Parse color definitions from a tailwind.config.json file.
 ---@param content string
 ---@return table<string, string>|nil
-local function parse_config_colors(path, content)
-    local config
-
-    if str_sub(path, -5) == ".json" then
-        config = vim.json.decode(content)
-    elseif str_sub(path, -4) == ".lua" then
-        local chunk = load(content, "@" .. path, "t", {})
-        if not chunk then
-            return nil
-        end
-
-        local ok
-        ok, config = pcall(chunk)
-
-        if not ok then
-            return nil
-        end
-    end
-
-    if tbl_type(config) ~= "table" then
+local function parse_config_colors(content)
+    local ok, config = pcall(vim.json.decode, content)
+    if not ok or tbl_type(config) ~= "table" then
         return nil
     end
-
     return normalize_palette(config)
 end
 
@@ -239,8 +207,8 @@ local function get_config_palette(bufnr)
     file.read_async(path, function(err, content)
         if err or tbl_type(content) ~= "string" then return end
         if config_palette_cache[path] ~= nil then return end
-        config_palette_cache[path] = parse_config_colors(path, content) or {}
-        shared.invalidate_loaded_buffers()
+        config_palette_cache[path] = parse_config_colors(content) or {}
+        lifecycle.invalidate(bufnr)
     end, { single = PARSER_TAG })
 
     -- read_async may invoke the callback immediately on a cache hit.
@@ -249,16 +217,16 @@ end
 
 function M.resolve(_, match, _, bufnr)
     local captures = match.captures
-    local prefix = captures[1]
-    local key = captures[2]
+    local utility = captures[1] -- e.g. "bg", "text", "border"
+    local key = captures[2]     -- e.g. "red-500"
 
     --- @cast key string
-    if prefix == "ring" and str_sub(key, 1, 7) == "offset-" then
-        prefix = "ring-offset"
+    if utility == "ring" and str_sub(key, 1, 7) == "offset-" then
+        utility = "ring-offset"
         key = str_sub(key, 8)
     end
 
-    if not PREFIXES[prefix] then
+    if not SUPPORTED_PREFIXES[utility] then
         return nil
     end
 

@@ -24,7 +24,7 @@ local floor = math.floor
 local PALETTE = require("witch-colors.palette.css")
 local rgb_conv = require("witch-colors.util.convert.rgb")
 
----@class witch-colors.Parser.Xcolor : witch-colors.Parser
+---@class witch-colors.parsers.Xcolor : witch-colors.Parser
 local M = {}
 
 -- Matches xcolor mix expressions: name!num[!name ...]

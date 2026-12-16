@@ -24,7 +24,7 @@ local BYTE = util.BYTE
 
 local HSL_PATTERNS = { "[hH][sS][lL][aA]?%b()" }
 
----@class witch-colors.Parser.Hsl : witch-colors.Parser
+---@class witch-colors.parsers.Hsl : witch-colors.Parser
 local M = {}
 
 ---Parse a CSS number token and return value + unit suffix.

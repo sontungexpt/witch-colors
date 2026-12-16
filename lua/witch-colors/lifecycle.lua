@@ -198,7 +198,7 @@ local function flush_dirty(bufnr, expected)
     -- invalidation, mark_dirty() can now create a fresh batch.
     state.dirty[bufnr] = nil
 
-    if not state.enabled or not api.nvim_buf_is_valid(bufnr) or not api.nvim_buf_is_loaded(bufnr) then
+    if not state.enabled or not api.nvim_buf_is_loaded(bufnr) then
         reset_buffer(bufnr, false)
         return
     end
@@ -428,8 +428,7 @@ local function schedule_window(win, change)
     end
 
     local bufnr = api.nvim_win_get_buf(win)
-
-    if not api.nvim_buf_is_valid(bufnr) or not api.nvim_buf_is_loaded(bufnr) then
+    if not api.nvim_buf_is_loaded(bufnr) then
         return
     end
 
@@ -469,7 +468,6 @@ end
 --- Queue a full visible-range render for every window in the current tab.
 local function schedule_tab_windows()
     if not state.enabled then return end
-
     for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
         schedule_window(win)
     end
@@ -492,20 +490,16 @@ end
 -- Public API
 -- ============================================================================
 
---- Notify that provider data changed for a buffer range.
---- Providers should call this after updating their cache.
+--- Notify that provider/parser data changed for a buffer range.
+--- When range is omitted, the current viewport for that buffer is marked dirty.
 ---
 --- @param bufnr? integer 0 or nil for current buffer
 --- @param first_row? integer 0-based inclusive
 --- @param last_row? number 0-based exclusive
 function M.invalidate(bufnr, first_row, last_row)
     if not state.enabled then return end
-
     bufnr = resolve_bufnr(bufnr)
-    if not bufnr or not api.nvim_buf_is_valid(bufnr) or is_disabled(bufnr) then
-        return
-    end
-
+    if not bufnr then return end
     mark_dirty(bufnr, first_row or 0, last_row or math_huge)
 end
 
@@ -618,7 +612,7 @@ function M.refresh(win)
 
     local bufnr = api.nvim_win_get_buf(win)
 
-    if not api.nvim_buf_is_valid(bufnr) or not api.nvim_buf_is_loaded(bufnr) then
+    if not api.nvim_buf_is_loaded(bufnr) then
         return
     end
 

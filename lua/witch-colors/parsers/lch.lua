@@ -12,7 +12,7 @@ local str_match = string.match
 local shared = require("witch-colors.parsers.shared")
 local lch_to_marked = require("witch-colors.util.convert.lab").lch_to_marked
 
----@class witch-colors.Parser.Lch : witch-colors.Parser
+---@class witch-colors.parsers.Lch : witch-colors.Parser
 local M = {}
 M.pattern = { "[lL][cC][hH]%b()" }
 

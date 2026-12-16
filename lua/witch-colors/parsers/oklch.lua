@@ -12,7 +12,7 @@ local str_match = string.match
 local shared = require("witch-colors.parsers.shared")
 local oklch_to_marked = require("witch-colors.util.convert.oklab").oklch_to_marked
 
----@class witch-colors.Parser.Oklch : witch-colors.Parser
+---@class witch-colors.parsers.Oklch : witch-colors.Parser
 local M = {}
 M.pattern = { "[oO][kK][lL][cC][hH]%b()" }
 

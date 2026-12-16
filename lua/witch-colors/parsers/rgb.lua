@@ -361,7 +361,7 @@ end
 -- Source
 -- ============================================================================
 
----@class witch-colors.Parser.Rgb : witch-colors.Parser
+---@class witch-colors.parsers.Rgb : witch-colors.Parser
 local M = {}
 
 M.pattern = { RGB_PATTERN }

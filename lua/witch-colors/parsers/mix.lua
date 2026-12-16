@@ -20,7 +20,7 @@ local floor = math.floor
 local shared = require("witch-colors.parsers.shared")
 local rgb_conv = require("witch-colors.util.convert.rgb")
 
----@class witch-colors.Parser.Mix : witch-colors.Parser
+---@class witch-colors.parsers.Mix : witch-colors.Parser
 local M = {}
 
 M.pattern = { "[mM][iI][xX]%b()" }

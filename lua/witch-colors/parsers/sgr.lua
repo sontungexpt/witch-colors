@@ -23,7 +23,7 @@ local BYTE = require("witch-colors.parsers.shared").BYTE
 -- Parser configuration
 -- ============================================================================
 
---- @class witch-colors.parsers.sgr.Config
+--- @class witch-colors.parsers.Sgr.Config
 --- Raw 0x9B can be a UTF-8 continuation byte, so keep it disabled by default.
 --- @field raw_c1 boolean
 --- Non-standard colon RGB shorthand: 38:2:R:G:B. T.416 requires the
@@ -37,7 +37,7 @@ local BYTE = require("witch-colors.parsers.shared").BYTE
 --- are not applied.
 --- @field cmy_cmyk boolean
 
---- @type witch-colors.parsers.sgr.Config
+--- @type witch-colors.parsers.Sgr.Config
 local DEFAULT_CONFIG = {
 	raw_c1 = false,
 	legacy_rgb = false,
@@ -47,7 +47,7 @@ local DEFAULT_CONFIG = {
 
 --- Validate and normalize `parser.config` (boolean fields only).
 ---@param parser witch-colors.ParserSpec|table|nil
----@return witch-colors.parsers.sgr.Config
+---@return witch-colors.parsers.Sgr.Config
 local function read_config(parser)
 	local user = type(parser) == "table" and parser.config or nil
 	if type(user) ~= "table" then return DEFAULT_CONFIG end
@@ -447,7 +447,7 @@ end
 --- @param index integer
 --- @param last integer
 --- @param mode integer
---- @param options witch-colors.parsers.sgr.Config
+--- @param options witch-colors.parsers.Sgr.Config
 --- @return integer|string|nil color
 --- @return integer next_index
 local function read_colon_fields(value, index, last, mode, options)
@@ -639,7 +639,7 @@ end
 --- @param value string
 --- @param index integer
 --- @param last integer
---- @param options witch-colors.parsers.sgr.Config
+--- @param options witch-colors.parsers.Sgr.Config
 --- @return integer|string|nil color
 --- @return integer next_index
 local function read_extended_color(value, index, last, options)
@@ -775,7 +775,7 @@ end
 --- @param value string
 --- @param index integer
 --- @param last integer
---- @param options witch-colors.parsers.sgr.Config
+--- @param options witch-colors.parsers.Sgr.Config
 --- @return integer|string|nil fg
 --- @return integer|string|nil bg
 --- @return integer|string|nil sp
@@ -860,7 +860,7 @@ end
 -- Parser source
 -- ============================================================================
 
----@class witch-colors.Parser.AnsiSgr : witch-colors.Parser
+---@class witch-colors.parsers.Sgr : witch-colors.Parser
 local M = {
 	pattern = function(parser)
 		if read_config(parser).raw_c1 then

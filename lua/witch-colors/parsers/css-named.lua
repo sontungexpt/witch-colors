@@ -11,7 +11,7 @@ local str_sub = string.sub
 local str_find = string.find
 local PALETTE = require("witch-colors.palette.css")
 
----@class witch-colors.Parser.CssNamed : witch-colors.Parser
+---@class witch-colors.parsers.CssNamed : witch-colors.Parser
 local M = {}
 
 -- Min-length 3 in pattern; max-length 20 checked before lookup.

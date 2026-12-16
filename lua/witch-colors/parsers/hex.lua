@@ -16,10 +16,10 @@ local str_byte = string.byte
 local str_sub = string.sub
 local tonumber = tonumber
 
----@class witch-colors.parsers.hex.Config
+---@class witch-colors.parsers.Hex.Config
 ---@field short? boolean Also match short #RGB/#RGBA forms (default: false)
 
----@class witch-colors.Parser.Hex : witch-colors.Parser
+---@class witch-colors.parsers.Hex : witch-colors.Parser
 local M = {}
 
 local HEX_0X = "%f[%w]0[xX]%x%x%x%x%x%x%f[^%w_-]"
