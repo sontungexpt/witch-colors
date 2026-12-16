@@ -25,6 +25,8 @@
   background: #112233;
   border-color: #112233aa;
   outline-color: 0xFF8800;
+  /* Use fallback value */
+  background: var(--brand1, #ffffff);
 
   /* rgb/rgba */
   box-shadow: 0 0 0 2px rgb(255 0 0);

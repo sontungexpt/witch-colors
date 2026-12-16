@@ -10,6 +10,9 @@ $brand: #ff6600;
 
   &:hover {
     color: hsl(24 100% 50%);
+    /* Use the CSS variable for brand color. This will not work with the $brand variable, as it is a SASS variable and not a CSS variable. */
     background: var(--brand);
+    /* Use fallback value */
+    background: var(--brand1, #ffffff);
   }
 }
