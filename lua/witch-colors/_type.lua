@@ -77,6 +77,7 @@
 --- @alias witch-colors.Enabled boolean|string[]|table<string, boolean>|fun(bufnr: integer, filetype: string): boolean|nil
 --- @alias witch-colors.Parser.Enabled witch-colors.Enabled
 --- @alias witch-colors.Parser.Priority integer|fun(spec: witch-colors.ParserSpec, bufnr: integer): integer|nil
+--- @alias witch-colors.Parser.RenderOnDirty "changes"|"viewport"
 
 --- Parser implementation callbacks (can be lazy-loaded via `path`).
 --- Parsers may expose additional custom APIs via module fields.
@@ -86,6 +87,8 @@
 --- The extmark_priority.
 --- @see `vim.api.nvim_buf_set_extmark`
 --- @field extmark_priority? integer
+--- What to render when buffer changes make rows dirty. "viewport" re-renders the full visible viewport.
+--- @field render_on_dirty? witch-colors.Parser.RenderOnDirty
 --- The parser's parse callback, invoked to parse a line.
 --- @field parse?   fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil
 --- Static pattern(s) or a callback that generates pattern(s) for a line.

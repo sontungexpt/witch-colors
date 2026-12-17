@@ -363,6 +363,7 @@ my_parser = {
   path = "my.module",          -- optional: lazy-load parser module
   enabled = true,               -- true | { "css", "lua" } | function(bufnr, ft)
   priority = 20,                -- optional: lower wins (default: math.huge). Shared with providers.
+  render_on_dirty = "changes",  -- "changes" (default) | "viewport"
 
   -- Option A: pattern + resolve
   pattern = "my%-color%-%w+",   -- string | string[] | function(parser, line, bufnr, row)
@@ -386,6 +387,12 @@ my_parser = {
 }
 ```
 
+`render_on_dirty`:
+- `"changes"` (default): optimized. When buffer changes mark rows dirty (`nvim_buf_attach`), only those dirty rows intersected with the visible viewport are re-rendered.
+- `"viewport"`: always re-render the full visible viewport when any dirty change happens. **Not the performance path** — use only when the parser really needs it.
+
+Example: a parser like `var` may need `"viewport"`. If a line defines `--test` now, but `var(--test)` elsewhere in the viewport was not resolved before (so that line was not in the dirty range), only re-rendering the changed `--test` line would miss updating those `var(--test)` usages. `render_on_dirty = "viewport"` forces a full viewport refresh in that case.
+
 `enabled` examples:
 
 ```lua
@@ -397,7 +404,7 @@ end
 ```
 
 **Where to put fields (when using `path`)**
-- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `config`  
+- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `render_on_dirty`, `config`  
   (witch-colors reads these before loading the module)
 - **In the lazy module file (optional here):** `parse`, `pattern`, `resolve`, and your custom methods (e.g. `parse_color`)  
   (loaded only when needed)
