@@ -45,20 +45,17 @@ local AUGROUP_NAME = "witch-colors"
 -- State
 -- ============================================================================
 
---- A half-open interval of buffer rows that need to be rendered.
---- `first` is included; `last` is the first row after the interval.
---- For example, [10, 15) represents rows 10, 11, 12, 13, and 14.
---- @class witch-colors.DirtyInterval
---- @field first integer 0-based inclusive
---- @field last number 0-based exclusive
+--- A half-open row range that needs to be rendered.
+--- `[1]` is the 0-based inclusive start; `[2]` is the 0-based exclusive end.
+--- For example, {10, 15} represents rows 10, 11, 12, 13, and 14.
+--- @class (private) witch-colors.lifecycle.DirtyRange
+--- @field [1] integer 0-based inclusive start row
+--- @field [2] number  0-based exclusive end row
 
---- Pending row intervals for one buffer.
---- Separate intervals stay separate so rendering does not fill the gaps
---- between distant windows or separately exposed viewport strips.
---- @class witch-colors.DirtyRange
---- @field ranges witch-colors.DirtyInterval[] Sorted, non-overlapping, non-adjacent ranges.
+--- Sorted, non-overlapping, non-adjacent dirty row ranges for one buffer.
+--- @alias witch-colors.lifecycle.DirtyRanges witch-colors.lifecycle.DirtyRange[]
 
---- @class witch-colors.State
+--- @class (private) witch-colors.lifecycle.State
 --- Whether automatic rendering is active.
 --- @field enabled boolean
 ---
@@ -67,9 +64,9 @@ local AUGROUP_NAME = "witch-colors"
 --- duplicate callbacks. A disabled attachment detaches on its next line change.
 --- @field attached table<integer, table>
 ---
---- Rows to re-render: bufnr -> pending dirty ranges.
+--- Pending dirty ranges per buffer (sorted, non-overlapping, non-adjacent; [1]=start row inclusive, [2]=end row exclusive).
 --- An entry also means a render is already scheduled for that buffer.
---- @field dirty table<integer, witch-colors.DirtyRange>
+--- @field dirty table<integer, witch-colors.lifecycle.DirtyRanges>
 ---
 --- Buffers manually disabled by `M.disable(bufnr)`.
 --- @field disabled table<integer, boolean>
@@ -88,11 +85,11 @@ local function is_disabled(bufnr)
 end
 
 --- Resolve a buffer number argument.
---- `nil` means no buffer was specified; `0` means the current buffer.
---- @param bufnr integer
---- @return integer resolved_bufnr
+--- `nil` or `0` means the current buffer.
+--- @param bufnr? integer
+--- @return integer
 local function resolve_bufnr(bufnr)
-    if bufnr == 0 then return api.nvim_get_current_buf() end
+    if bufnr == nil or bufnr == 0 then return api.nvim_get_current_buf() end
     return bufnr
 end
 
@@ -113,14 +110,14 @@ end
 --- @param providers witch-colors.ProviderSpec[] Enabled provider specs.
 --- @param provider_count integer Number of enabled providers.
 local function render_rows(bufnr, first_row, last_row, parsers, parser_count, providers, provider_count)
-    -- Remove old marks in this interval only, which also drops stale ones.
+    -- Remove old marks in this range only, which also drops stale ones.
     Renderer.clear(bufnr, first_row, last_row)
 
     -- Each entry is a list of marks from one source (parsers or providers).
     local sources = {}
 
     if parser_count > 0 then
-        -- Parsers work on text, so read the lines of this interval.
+        -- Parsers work on text, so read the lines of this range.
         local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
         local marks, count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
         if count > 0 then
@@ -192,7 +189,7 @@ end
 
 --- Render the pending dirty rows of a buffer that are currently visible.
 ---
---- There are two sorted lists of intervals:
+--- There are two sorted lists of ranges:
 ---   views : rows shown on screen
 ---   dirty : rows that changed
 --- Only their intersection needs rendering. Example:
@@ -200,10 +197,10 @@ end
 ---   dirty = [10,12) [50,60) [130,200)
 ---   result: [10,12) [130,140)
 ---
---- Interval cost: O(W log W + W + D), W = windows, D = dirty intervals.
+--- Range cost: O(W log W + W + D), W = windows, D = dirty ranges.
 ---
 --- @param bufnr integer Buffer handle to render.
---- @param expected witch-colors.DirtyRange Batch this callback was scheduled for.
+--- @param expected witch-colors.lifecycle.DirtyRanges Batch this callback was scheduled for.
 local function flush_dirty(bufnr, expected)
     -- A timer cannot be cancelled here, so an old one may still fire. If the
     -- current batch is not the one it was created for, there is nothing to do.
@@ -259,7 +256,7 @@ local function flush_dirty(bufnr, expected)
         tbl_sort(views, range_starts_before)
 
         for i = 2, view_count do
-            local current = views[merged_count] -- last merged interval
+            local current = views[merged_count] -- last merged range
             local view = views[i]               -- next candidate
 
             if view[1] <= current[2] then
@@ -267,7 +264,7 @@ local function flush_dirty(bufnr, expected)
                 -- math_max covers a view fully contained in `current`.
                 current[2] = math_max(current[2], view[2])
             else
-                -- There is a gap: keep it as a separate interval.
+                -- There is a gap: keep it as a separate range.
                 merged_count = merged_count + 1
                 views[merged_count] = view
             end
@@ -287,7 +284,7 @@ local function flush_dirty(bufnr, expected)
     -- Both are sorted, so each pointer only ever moves forward.
     -- ------------------------------------------------------------------
 
-    local dirty_ranges = expected.ranges
+    local dirty_ranges = expected
     local dirty_count = #dirty_ranges
     local i = 1 -- position in `views`
     local j = 1 -- position in `dirty_ranges`
@@ -301,13 +298,13 @@ local function flush_dirty(bufnr, expected)
         -- ...and ends at the EARLIER end.
         local last_row = math_min(view[2], dirty[2])
 
-        -- start >= end means the two intervals do not overlap.
+        -- start >= end means the two ranges do not overlap.
         if first_row < last_row then
             render_rows(bufnr, first_row, last_row, parsers, parser_count, providers, provider_count)
         end
 
         -- Discard whichever ends first: it cannot reach anything further.
-        -- The other one may still overlap the next interval.
+        -- The other one may still overlap the next range.
         if view[2] < dirty[2] then
             i = i + 1
         else
@@ -318,7 +315,7 @@ end
 
 --- Add the rows [first_row, last_row) to the buffer's pending render batch.
 ---
---- Invariant: `dirty.ranges` stays sorted, and its intervals never overlap
+--- Invariant: `ranges` stays sorted, non-overlapping, and non-adjacent
 --- or touch. Binary search here and the two pointers in `flush_dirty` rely
 --- on it. Example: adding [14,30) to [0,5) [10,15) [20,25) [40,50)
 --- gives [0,5) [10,30) [40,50).
@@ -328,24 +325,22 @@ end
 --- @param last_row number 0-based exclusive end row (may be `math.huge`).
 --- @param immediate? boolean Flush now instead of waiting for the timer.
 local function mark_dirty(bufnr, first_row, last_row, immediate)
-    -- Empty or reversed interval: nothing to add.
+    -- Empty or reversed range: nothing to add.
     if first_row >= last_row then return end
 
     -- Reuse the pending batch, or create one.
-    local dirty = state.dirty[bufnr]
-    local is_new = dirty == nil -- remember it: a new batch needs a timer
+    local ranges = state.dirty[bufnr]
+    local is_new = ranges == nil -- remember it: a new batch needs a timer
     if is_new then
-        dirty = { ranges = {} }
-        state.dirty[bufnr] = dirty
+        ranges = {}
+        state.dirty[bufnr] = ranges
     end
-
-    local ranges = dirty.ranges
     local count = #ranges
 
     -- ------------------------------------------------------------------
-    -- Step 1: binary search for `lo`, the first interval with
+    -- Step 1: binary search for `lo`, the first range with
     -- last >= first_row. Everything before it is entirely above the new one.
-    -- `>=` (not `>`) makes touching intervals merge too.
+    -- `>=` (not `>`) makes touching ranges merge too.
     -- ------------------------------------------------------------------
 
     local rshift = (bit or require("bit")).rshift
@@ -362,7 +357,7 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
     end
 
     -- ------------------------------------------------------------------
-    -- Step 2: walk forward over every interval that starts no later than
+    -- Step 2: walk forward over every range that starts no later than
     -- the new one ends. Afterwards [lo, hi) is the run to merge.
     -- ------------------------------------------------------------------
 
@@ -371,7 +366,7 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
         hi = hi + 1
     end
 
-    local touched = hi - lo -- number of intervals to merge with
+    local touched = hi - lo -- number of ranges to merge with
 
     -- ------------------------------------------------------------------
     -- Step 3: insert or merge.
@@ -381,14 +376,14 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
         -- No neighbour: insert at `lo` so the list stays sorted.
         tbl_insert(ranges, lo, { first_row, last_row })
     else
-        -- Grow the first touched interval, reusing its table.
+        -- Grow the first touched range, reusing its table.
         local range = ranges[lo]
         -- Start: the earlier of its start and the new start.
         range[1] = math_min(range[1], first_row)
         -- End: the later of the LAST touched end and the new end.
         range[2] = math_max(ranges[hi - 1][2], last_row)
 
-        -- The other touched intervals are now covered by `range`.
+        -- The other touched ranges are now covered by `range`.
         local shift = touched - 1
         if shift > 0 then
             local dst = lo + 1
@@ -404,11 +399,11 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
     end
 
     -- ------------------------------------------------------------------
-    -- Step 4: schedule the flush, AFTER the interval is in the list.
+    -- Step 4: schedule the flush, AFTER the range is in the list.
     -- ------------------------------------------------------------------
 
     local dispatch_flush_dirty = function()
-        flush_dirty(bufnr, dirty)
+        flush_dirty(bufnr, ranges)
     end
 
     if immediate then
@@ -417,10 +412,10 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
             vim.schedule(dispatch_flush_dirty)
         else
             -- A pending timer, if any, will see the batch is gone and stop.
-            flush_dirty(bufnr, dirty)
+            flush_dirty(bufnr, ranges)
         end
     elseif is_new then
-        -- One timer per batch; later calls only add intervals to it.
+        -- One timer per batch; later calls only add ranges to it.
         defer_fn(dispatch_flush_dirty, DEBOUNCE_MS)
     end
 end
