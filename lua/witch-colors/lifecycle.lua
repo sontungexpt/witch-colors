@@ -148,15 +148,17 @@ end
 --- @return integer|nil first_row 0-based inclusive, or nil when unavailable.
 --- @return integer|nil last_row 0-based exclusive, or nil when unavailable.
 local function visible_rows(win, line_count)
-    local info = fn.getwininfo(win)[1]
-    if not info then
+    -- `line(expr, winid)` is window-specific; returns 0 for invalid window.
+    local first_line = fn.line("w0", win)
+    local last_line = fn.line("w$", win)
+    if first_line == 0 or last_line == 0 then
         return nil
     end
 
-    -- `topline` is 1-based, so subtract 1. `botline` is also 1-based and
-    -- inclusive, which equals a 0-based exclusive end.
-    local first_row = info.topline - 1
-    local last_row = math_min(info.botline, line_count)
+    -- `w0` is 1-based; subtract 1 for 0-based inclusive.
+    -- `w$` is 1-based inclusive; that value is also a 0-based exclusive end.
+    local first_row = first_line - 1
+    local last_row = math_min(last_line, line_count)
 
     if first_row >= last_row then
         return nil
@@ -621,6 +623,9 @@ end
 ---
 --- @param bufnr? integer
 function M.enable(bufnr)
+    --- Required for true-color highlight rendering.
+    vim.o.termguicolors = true
+
     if bufnr then
         bufnr = resolve_bufnr(bufnr)
         if not api.nvim_buf_is_valid(bufnr) then return end
@@ -643,7 +648,6 @@ function M.enable(bufnr)
         schedule_tab_windows()
         return
     end
-
     state.enabled = true
 
     local group = api.nvim_create_augroup(AUGROUP_NAME, { clear = true })
