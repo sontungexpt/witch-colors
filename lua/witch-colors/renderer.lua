@@ -1,5 +1,7 @@
-local type, tonumber = type, tonumber
+local type, tonumber, pairs = type, tonumber, pairs
+local setmetatable = setmetatable
 local str_sub, str_byte = string.sub, string.byte
+local floor = math.floor
 local concat, tbl_sort = table.concat, table.sort
 
 local bit = bit or require("bit")
@@ -10,6 +12,7 @@ local vim = vim
 local api = vim.api
 
 local nvim_set_hl = api.nvim_set_hl
+local nvim_get_hl = api.nvim_get_hl
 local nvim_get_color_by_name = api.nvim_get_color_by_name
 local nvim_buf_set_extmark = api.nvim_buf_set_extmark
 local nvim_buf_get_extmarks = api.nvim_buf_get_extmarks
@@ -21,304 +24,23 @@ local M = {}
 -- ============================================================================
 -- Constants
 -- ============================================================================
-local DEFAULT_EXTMARK_PRIORITY = 150
+
+local DEFAULT_PRIORITY = 150
+local HL_GROUP_PREFIX = "witch-colors_"
 
 local HASH = str_byte("#")
 
--- Color encoding
-local RGB_MAX = 0xFFFFFF
-local CHANNEL_MAX = 0xFF
-local CHANNEL_MASK = 0xFF
-local RGB_MASK = 0xFFFFFF
-
-local RED_SHIFT = 16
-local GREEN_SHIFT = 8
-local ALPHA_SHIFT = 24
-
-local ALPHA_MARKER = 0x100000000
-local ALPHA_COLOR_MAX = 0xFFFFFFFF
-
-local ALPHA_FULL = 0xFF
-local ALPHA_ZERO = 0x00
-
--- Hexadecimal expansion
-local HEX_EXPAND_SHIFT = 4
-
--- Color calculations
-local BLEND_ROUND = 0.5
+local BLACK, WHITE, RGB_MAX = 0x000000, 0xFFFFFF, 0xFFFFFF
+local CHANNEL_MAX, CHANNEL_MASK = 0xFF, 0xFF
+local RED_SHIFT, GREEN_SHIFT, ALPHA_SHIFT = 16, 8, 24
+local ALPHA_FULL, ALPHA_MARKER = 0xFF, 0x100000000
+local ARGB_MAX = ALPHA_MARKER + 0xFFFFFFFF
+local HEX_EXPAND_SHIFT, BLEND_ROUND = 4, 0.5
 
 -- WCAG / sRGB
 local WCAG_THRESHOLD = 0.179
-local SRGB_THRESHOLD = 0.04045
-local SRGB_LINEAR = 12.92
-local SRGB_OFFSET = 0.055
-local SRGB_SCALE = 1.055
-local SRGB_EXPONENT = 2.4
-
-local BLACK = 0x000000
-local WHITE = 0xFFFFFF
-
-local HL_GROUP_PREFIX = "witch-colors_"
-local NAMESPACE_ID = api.nvim_create_namespace("witch-colors")
-local NORMAL_HL_GROUP_OPTS = { id = api.nvim_get_hl_id_by_name("Normal") }
-local NORMAL_FLOAT_HL_GROUP_OPTS = { id = api.nvim_get_hl_id_by_name("NormalFloat") }
-
--- ============================================================================
--- Caches
--- ============================================================================
-
---- Parsed color cache: `argb_marked_cache[input] = packed_color|false`.
---- @type table<string, witch-colors.ColorARGBMarked|false>
-local argb_marked_cache = {}
-
---- Resolved color cache: `rgb_cache[packed_color] = rgb|false`.
---- Stores composited RGB; `false` represents an invalid color.
---- Cleared when the Normal background changes.
---- @type table<witch-colors.ColorARGBMarked, witch-colors.ColorRGB|false>
-local rgb_cache = {}
-
---- Highlight group cache: `hl_group_cache[attribute_key] = name`.
---- @type table<string, string>
-local hl_group_cache = {}
-
---- Resolved background color of the Normal highlight group.
---- @type witch-colors.ColorRGB|nil
-local normal_bg = nil
-
-api.nvim_create_autocmd("ColorScheme", {
-    group = api.nvim_create_augroup("witch-colors.renderer.colorscheme", { clear = true }),
-    callback = function()
-        hl_group_cache = {}
-        rgb_cache = {}
-        normal_bg = nil
-    end,
-})
-
--- ============================================================================
--- Color utilities
--- ============================================================================
-
---- Refresh the Normal background and invalidate backdrop-dependent colors.
---- Uses NormalFloat for float windows; falls back to Normal/default.
-local function sync_normal_bg()
-    local win = api.nvim_get_current_win()
-    local is_float = api.nvim_win_is_valid(win) and api.nvim_win_get_config(win).relative ~= ""
-    local hl_group_opts = is_float and NORMAL_FLOAT_HL_GROUP_OPTS or NORMAL_HL_GROUP_OPTS
-
-    local new_bg = api.nvim_get_hl(0, hl_group_opts).bg
-        or (vim.o.background == "dark" and BLACK or WHITE)
-
-    if new_bg ~= normal_bg then
-        rgb_cache = {}
-        normal_bg = new_bg
-    end
-end
-
---- Select black or white text for maximum readability against an RGB background.
---- Uses WCAG relative luminance.
---- @param rgb_bg integer Background color in 0xRRGGBB format.
---- @return integer Black or white.
-local function readable_foreground(rgb_bg)
-    local red = band(rshift(rgb_bg, RED_SHIFT), CHANNEL_MASK) / CHANNEL_MAX
-    local green = band(rshift(rgb_bg, GREEN_SHIFT), CHANNEL_MASK) / CHANNEL_MAX
-    local blue = band(rgb_bg, CHANNEL_MASK) / CHANNEL_MAX
-
-    local luminance =
-        0.2126 * (red <= SRGB_THRESHOLD
-            and red / SRGB_LINEAR
-            or ((red + SRGB_OFFSET) / SRGB_SCALE) ^ SRGB_EXPONENT)
-        + 0.7152 * (green <= SRGB_THRESHOLD
-            and green / SRGB_LINEAR
-            or ((green + SRGB_OFFSET) / SRGB_SCALE) ^ SRGB_EXPONENT)
-        + 0.0722 * (blue <= SRGB_THRESHOLD
-            and blue / SRGB_LINEAR
-            or ((blue + SRGB_OFFSET) / SRGB_SCALE) ^ SRGB_EXPONENT)
-
-    return luminance > WCAG_THRESHOLD and BLACK or WHITE
-end
-
---- Expand a 4-bit hexadecimal channel into an 8-bit channel.
---- @param nibble integer
---- @return integer
-local function expand_nibble(nibble)
-    return bor(lshift(nibble, HEX_EXPAND_SHIFT), nibble)
-end
-
---- Parse supported color notation into its packed integer representation.
----
---- Supported:
----   * Named colors and #RRGGBB handled by Neovim.
----   * #RGB
----   * #RGBA
----   * #RRGGBBAA
----
---- Encoding:
----   * 0x000000–0xFFFFFF: opaque RGB.
----   * 0x1_AARRGGBB: marker-prefixed ARGB.
----
---- @param value string
---- @return integer|nil
-local function parse_color(value)
-    local color = nvim_get_color_by_name(value)
-    if color >= 0 then return color end
-
-    if str_byte(value, 1) ~= HASH then return nil end
-
-    local len = #value
-
-    if len == 4 then
-        local r = tonumber(str_sub(value, 2, 2), 16)
-        local g = tonumber(str_sub(value, 3, 3), 16)
-        local b = tonumber(str_sub(value, 4, 4), 16)
-
-        if not (r and g and b) then return nil end
-
-        return bor(
-            lshift(expand_nibble(r), RED_SHIFT),
-            lshift(expand_nibble(g), GREEN_SHIFT),
-            expand_nibble(b)
-        )
-    end
-
-    if len == 5 then
-        local r = tonumber(str_sub(value, 2, 2), 16)
-        local g = tonumber(str_sub(value, 3, 3), 16)
-        local b = tonumber(str_sub(value, 4, 4), 16)
-        local a = tonumber(str_sub(value, 5, 5), 16)
-
-        if not (r and g and b and a) then return nil end
-
-        local rgb = bor(
-            lshift(expand_nibble(r), RED_SHIFT),
-            lshift(expand_nibble(g), GREEN_SHIFT),
-            expand_nibble(b)
-        )
-
-        local alpha = expand_nibble(a)
-        if alpha == ALPHA_FULL then return rgb end
-
-        return ALPHA_MARKER + alpha * 0x1000000 + rgb
-    end
-
-    if len == 9 then
-        local rgb = tonumber(str_sub(value, 2, 7), 16)
-        local alpha = tonumber(str_sub(value, 8, 9), 16)
-
-        if not (rgb and alpha) then return nil end
-        if alpha == ALPHA_FULL then return rgb end
-
-        return ALPHA_MARKER + alpha * 0x1000000 + rgb
-    end
-
-    return nil
-end
-
---- Normalize a color string or packed integer.
---- String inputs are parsed and cached.
---- Invalid strings are cached as false.
---- @param color witch-colors.Color
---- @return integer|nil
-local function normalize_color(color)
-    if type(color) == "number" then
-        if color % 1 ~= 0 then return nil end
-        return color
-    end
-
-    if type(color) ~= "string" then return nil end
-
-    local cached = argb_marked_cache[color]
-    if cached == false then return nil end
-    if cached ~= nil then return cached end
-
-    local parsed = parse_color(color)
-    argb_marked_cache[color] = parsed or false
-
-    return parsed
-end
-
---- Extract alpha and RGB from a packed color.
---- @param color integer
---- @return integer|nil alpha
---- @return integer|nil rgb
-local function unpack_color(color)
-    if color < 0 then return nil, nil end
-
-    if color <= RGB_MAX then
-        return ALPHA_FULL, color
-    end
-
-    if color >= ALPHA_MARKER
-        and color <= ALPHA_MARKER + ALPHA_COLOR_MAX
-    then
-        local packed = color - ALPHA_MARKER
-
-        return band(rshift(packed, ALPHA_SHIFT), CHANNEL_MASK),
-            band(packed, RGB_MASK)
-    end
-
-    return nil, nil
-end
-
---- Composite an RGB color over another RGB color.
---- @param fg integer Foreground RGB.
---- @param bg integer Background RGB.
---- @param alpha number Opacity in [0, 1].
---- @return integer
-local function blend_rgb(fg, bg, alpha)
-    local fr = band(rshift(fg, RED_SHIFT), CHANNEL_MASK)
-    local fg_g = band(rshift(fg, GREEN_SHIFT), CHANNEL_MASK)
-    local fb = band(fg, CHANNEL_MASK)
-
-    local br = band(rshift(bg, RED_SHIFT), CHANNEL_MASK)
-    local bg_g = band(rshift(bg, GREEN_SHIFT), CHANNEL_MASK)
-    local bb = band(bg, CHANNEL_MASK)
-
-    local inv = 1 - alpha
-
-    local r = band(fr * alpha + br * inv + BLEND_ROUND, CHANNEL_MASK)
-    local g = band(fg_g * alpha + bg_g * inv + BLEND_ROUND, CHANNEL_MASK)
-    local b = band(fb * alpha + bb * inv + BLEND_ROUND, CHANNEL_MASK)
-
-    return bor(lshift(r, RED_SHIFT), lshift(g, GREEN_SHIFT), b)
-end
-
---- Resolve a packed color into its final RGB value.
---- Translucent colors are composited against the Normal background.
---- Results, including invalid colors, are cached.
---- @param color witch-colors.ColorARGBMarked
---- @return witch-colors.ColorRGB|nil
-local function resolve_color(color)
-    local cached = rgb_cache[color]
-    if cached == false then return nil end
-    if cached ~= nil then return cached end
-
-    local alpha, rgb = unpack_color(color)
-    if not alpha then
-        rgb_cache[color] = false
-        return nil
-    end
-
-    --- @cast alpha integer
-    --- @cast rgb integer
-    --- @cast normal_bg integer
-
-    local resolved
-
-    if alpha == ALPHA_ZERO then
-        resolved = normal_bg
-    elseif alpha < ALPHA_FULL then
-        resolved = blend_rgb(rgb, normal_bg, alpha / ALPHA_FULL)
-    else
-        resolved = rgb
-    end
-
-    rgb_cache[color] = resolved
-    return resolved
-end
-
--- ============================================================================
--- Highlight resolution
--- ============================================================================
+local SRGB_THRESHOLD, SRGB_LINEAR = 0.04045, 12.92
+local SRGB_OFFSET, SRGB_SCALE, SRGB_EXPONENT = 0.055, 1.055, 2.4
 
 --- Maps supported Neovim highlight attributes to their bit positions.
 --- @type table<string, integer>
@@ -354,6 +76,253 @@ local HL_MAX_NON_BOOL_BIT = 3
 
 local HL_FG_MASK = lshift(1, 0)
 
+--- @type witch-colors.RenderScope
+local DEFAULT_SCOPE = "changed"
+--- One namespace pair per render scope, so scopes never erase each other.
+--- Created on first use: a new scope needs no change in this module.
+--- @type table<witch-colors.RenderScope, { span: integer, swatch: integer }>
+local NAMESPACES = setmetatable({}, {
+    __index = function(t, scope)
+        local namespaces = {
+            span = api.nvim_create_namespace("witch-colors_" .. scope .. "_span"),
+            swatch = api.nvim_create_namespace("witch-colors_" .. scope .. "_swatch"),
+        }
+        t[scope] = namespaces
+        return namespaces
+    end,
+})
+
+-- ============================================================================
+-- Caches
+-- Only composited colors depend on the backdrop, so only they are keyed by it.
+-- ============================================================================
+
+--- @type table<string, witch-colors.ColorARGBMarked|false>
+local parsed_cache = {}
+
+--- @type table<string, string>
+local group_cache = {}
+
+--- Composited colors per backdrop: `rgb_cache[backdrop][color] = rgb|false`.
+--- @type table<witch-colors.ColorRGB, table<witch-colors.ColorARGBMarked, witch-colors.ColorRGB|false>>
+local rgb_cache = {}
+
+api.nvim_create_autocmd("ColorScheme", {
+    group = api.nvim_create_augroup("witch-colors.renderer.colorscheme", { clear = true }),
+    callback = function()
+        group_cache = {}
+        rgb_cache = {}
+    end,
+})
+
+-- ============================================================================
+-- Backdrop
+-- ============================================================================
+
+
+--- Background color behind a buffer, taken from a window that shows it.
+--- @param bufnr? integer Defaults to the current window.
+--- @return witch-colors.ColorRGB
+function M.backdrop(bufnr)
+    ---@type integer?
+    local win = api.nvim_get_current_win()
+    if bufnr and bufnr > 0 and api.nvim_win_get_buf( --[[@cast win integer]] win) ~= bufnr then
+        win = nil
+        for _, w in ipairs(api.nvim_list_wins()) do
+            if api.nvim_win_get_buf(w) == bufnr then
+                win = w
+                break
+            end
+        end
+    end
+
+    local group = "Normal"
+    if win then
+        ---@cast win integer
+        local is_float = api.nvim_win_get_config(win).relative ~= ""
+        group = is_float and "NormalFloat" or "Normal"
+
+        for key, val in vim.wo[win].winhighlight:gmatch("([^:,]+):([^,]+)") do
+            if key == group then
+                group = val
+                break
+            end
+        end
+    end
+
+    return nvim_get_hl(0, { name = group, link = false, create = false }).bg
+        or (vim.o.background == "light" and WHITE or BLACK)
+end
+
+-- ============================================================================
+-- Colors
+-- ============================================================================
+
+--- Select black or white text for maximum readability against an RGB background.
+--- Uses WCAG relative luminance.
+--- @param rgb_bg witch-colors.ColorRGB Background color in 0xRRGGBB format.
+--- @return witch-colors.ColorRGB
+local function readable_foreground(rgb_bg)
+    local r = band(rshift(rgb_bg, RED_SHIFT), CHANNEL_MASK) / CHANNEL_MAX
+    local g = band(rshift(rgb_bg, GREEN_SHIFT), CHANNEL_MASK) / CHANNEL_MAX
+    local b = band(rgb_bg, CHANNEL_MASK) / CHANNEL_MAX
+
+    r = r <= SRGB_THRESHOLD and (r / SRGB_LINEAR) or (((r + SRGB_OFFSET) / SRGB_SCALE) ^ SRGB_EXPONENT)
+    g = g <= SRGB_THRESHOLD and (g / SRGB_LINEAR) or (((g + SRGB_OFFSET) / SRGB_SCALE) ^ SRGB_EXPONENT)
+    b = b <= SRGB_THRESHOLD and (b / SRGB_LINEAR) or (((b + SRGB_OFFSET) / SRGB_SCALE) ^ SRGB_EXPONENT)
+
+    local luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return luminance > WCAG_THRESHOLD and BLACK or WHITE
+end
+
+--- Expand a 4-bit hexadecimal channel into an 8-bit channel.
+--- @param nibble integer
+--- @return integer
+local function expand_nibble(nibble)
+    return bor(lshift(nibble, HEX_EXPAND_SHIFT), nibble)
+end
+
+--- Parse supported color notation into its packed integer representation.
+---
+--- Supported:
+---   * Named colors and #RRGGBB handled by Neovim.
+---   * #RGB
+---   * #RGBA
+---   * #RRGGBBAA
+---
+--- Encoding:
+---   * 0x000000–0xFFFFFF: opaque RGB.
+---   * 0x1_AARRGGBB: marker-prefixed ARGB.
+---
+--- @param value string
+--- @return witch-colors.ColorARGBMarked|nil
+local function parse_color(value)
+    -- This handle #RRGGBB and Neovim colorname
+    local color = nvim_get_color_by_name(value)
+    if color >= 0 then return color end
+
+    if str_byte(value, 1) ~= HASH then return nil end
+
+    local len = #value
+
+    if len == 4 then
+        local n = tonumber(str_sub(value, 2, 4), 16)
+        if not n then return nil end
+
+        local r = rshift(n, 8)
+        local g = band(rshift(n, 4), 0xF)
+        local b = band(n, 0xF)
+        return bor(
+            lshift(expand_nibble(r), RED_SHIFT),
+            lshift(expand_nibble(g), GREEN_SHIFT),
+            expand_nibble(b)
+        )
+    end
+
+    if len == 5 then
+        local n = tonumber(str_sub(value, 2, 5), 16)
+        if not n then return nil end
+
+        local r = band(rshift(n, 12), 0xF)
+        local g = band(rshift(n, 8), 0xF)
+        local b = band(rshift(n, 4), 0xF)
+        local a = band(n, 0xF)
+
+        local rgb = bor(
+            lshift(expand_nibble(r), RED_SHIFT),
+            lshift(expand_nibble(g), GREEN_SHIFT),
+            expand_nibble(b)
+        )
+        local alpha = expand_nibble(a)
+        if alpha == ALPHA_FULL then return rgb end
+        return ALPHA_MARKER + alpha * 0x1000000 + rgb
+    end
+
+    if len == 9 then
+        local n = tonumber(str_sub(value, 2, 9), 16)
+        if not n then return nil end
+
+        local rgb = rshift(n, 8)
+        local alpha = band(n, 0xFF)
+        if alpha == ALPHA_FULL then return rgb end
+        return ALPHA_MARKER + alpha * 0x1000000 + rgb
+    end
+
+    return nil
+end
+
+--- Normalize a color input to a packed ARGB/RGB integer.
+--- @param color witch-colors.Color
+--- @return integer|nil
+local function normalize_color(color)
+    local color_type = type(color)
+    if color_type == "number" then
+        return color % 1 == 0 and color or nil
+    elseif color_type ~= "string" then
+        return nil
+    end
+
+    local cached = parsed_cache[color]
+    if cached == nil then
+        cached = parse_color(color) or false
+        parsed_cache[color] = cached
+    end
+
+    return cached or nil
+end
+
+--- Composite a packed color over the backdrop. Results are cached per backdrop.
+--- @param color witch-colors.ColorARGBMarked
+--- @param backdrop witch-colors.ColorRGB
+--- @return witch-colors.ColorRGB|nil
+local function resolve_color(color, backdrop)
+    -- Cache is per backdrop because translucent colors depend on it.
+    local cache = rgb_cache[backdrop]
+    if not cache then
+        cache = {}
+        rgb_cache[backdrop] = cache
+    end
+
+    local cached = cache[color]
+    if cached == false then return nil end
+    if cached ~= nil then return cached end
+
+    -- Accept plain RGB (0xRRGGBB) or marker-prefixed ARGB (0x1AARRGGBB).
+    if color < 0 or (color > RGB_MAX and color < ALPHA_MARKER) or color > ARGB_MAX then
+        cache[color] = false
+        return nil
+    end
+
+    local resolved = color
+
+    -- Marker-prefixed ARGB: unpack alpha/RGB and composite over backdrop.
+    if color > RGB_MAX then
+        local packed = color - ALPHA_MARKER
+        local alpha = band(rshift(packed, ALPHA_SHIFT), CHANNEL_MASK) / ALPHA_FULL
+
+        local r = band(rshift(packed, RED_SHIFT), CHANNEL_MASK)
+        local g = band(rshift(packed, GREEN_SHIFT), CHANNEL_MASK)
+        local b = band(packed, CHANNEL_MASK)
+
+        local br = band(rshift(backdrop, RED_SHIFT), CHANNEL_MASK)
+        local bg = band(rshift(backdrop, GREEN_SHIFT), CHANNEL_MASK)
+        local bb = band(backdrop, CHANNEL_MASK)
+
+        resolved = bor(
+            lshift(floor(r * alpha + br * (1 - alpha) + BLEND_ROUND), RED_SHIFT),
+            lshift(floor(g * alpha + bg * (1 - alpha) + BLEND_ROUND), GREEN_SHIFT),
+            floor(b * alpha + bb * (1 - alpha) + BLEND_ROUND)
+        )
+    end
+
+    cache[color] = resolved
+    return resolved
+end
+
+-- ============================================================================
+-- Highlight groups
+-- ============================================================================
+
 --- Compares values by type, then by native ordering.
 --- @param a number|string
 --- @param b number|string
@@ -377,9 +346,10 @@ end
 ---   2. The values of fg, bg, sp, and blend, when present.
 ---
 --- @param spec witch-colors.HLAttrs
+--- @param backdrop witch-colors.ColorRGB
 --- @return vim.api.keyset.highlight|nil attrs
 --- @return string|nil cache_key
-local function build_hl_attrs(spec)
+local function build_hl_attrs(spec, backdrop)
     local attrs = {}
     local mask = 0
 
@@ -396,7 +366,7 @@ local function build_hl_attrs(spec)
                     local color = normalize_color(value)
                     if color == nil then return nil end
 
-                    value = resolve_color(color)
+                    value = resolve_color(color, backdrop)
                     if value == nil then return nil end
                 end
 
@@ -452,142 +422,287 @@ end
 
 --- Get or define a highlight group for the complete mark.
 --- @param spec witch-colors.HLAttrs
+--- @param backdrop witch-colors.ColorRGB
 --- @return string|nil
-local function ensure_hl_group(spec)
-    local attrs, key = build_hl_attrs(spec)
+local function ensure_group(spec, backdrop)
+    local attrs, key = build_hl_attrs(spec, backdrop)
     if not attrs then return nil end
     --- @cast key string
 
-    local cached = hl_group_cache[key]
+    local cached = group_cache[key]
     if cached then return cached end
 
     local group = HL_GROUP_PREFIX .. key
 
     nvim_set_hl(0, group, attrs)
-    hl_group_cache[key] = group
+    group_cache[key] = group
 
     return group
 end
 
 -- ============================================================================
--- Rendering
+-- Extmarks
 -- ============================================================================
 
---- Draw a color swatch symbol as inline virtual text.
---- @param bufnr integer
---- @param mark witch-colors.RowColorMark
-local function draw_swatch(bufnr, mark)
-    local hl_group = ensure_hl_group(mark)
-    if not hl_group then return end
+--- @class (private) witch-colors.renderer.RenderCtx
+--- @field bufnr integer
+--- @field backdrop witch-colors.ColorRGB
+--- @field extmarks witch-colors.renderer.ExtmarkIndex
+--- @field keep table<integer, boolean>
 
-    local side = mark.swatch_side or "left"
-    local text = mark.swatch or "■"
-    local row = mark.row
+local DETAILS_ENABLED = { details = true }
 
-    local anchor_col = side == "left" and mark.col_start or mark.col_end
+--- @alias witch-colors.renderer.Extmark vim.api.keyset.get_extmark_item
+--- @alias witch-colors.renderer.ExtmarkRowIndex table<integer, witch-colors.renderer.Extmark[]>
+--- @alias witch-colors.renderer.ExtmarkIndex table<integer, table<integer, witch-colors.renderer.ExtmarkRowIndex>>
 
-    local existing = nvim_buf_get_extmarks(
-        bufnr,
-        NAMESPACE_ID,
-        { row, anchor_col },
-        { row, anchor_col },
-        { details = true }
-    )
+--- Lazy per-namespace extmark index for a row range.
+--- Lookup shape: index[ns][row][col] = { extmark, ... }
+--- Extmarks are fetched once per namespace.
+local ExtmarkIndex_MT = {
+    __index = function(self, ns)
+        --- @type table<integer, witch-colors.renderer.ExtmarkRowIndex>
+        local by_row = {}
+        local list = api.nvim_buf_get_extmarks(
+            self._bufnr, ns,
+            { self._first_row, 0 }, { self._last_row - 1, -1 },
+            DETAILS_ENABLED
+        )
+        for i = 1, #list do
+            local e = list[i] -- { id, row, col, details }
+            local row = e[2]
+            local col = e[3]
 
-    local existing_count = #existing
+            local cols = by_row[row]
+            if not cols then
+                cols = {}
+                by_row[row] = cols
+            end
 
-    for i = 1, existing_count do
-        local details = existing[i][4]
-        local virt_text = details and details.virt_text
-        local first_chunk = virt_text and virt_text[1]
-        local pos = details and details.virt_text_pos
+            local at = cols[col]
+            if not at then
+                at = {}
+                cols[col] = at
+            end
 
-        if first_chunk
-            and first_chunk[1] == text
-            and first_chunk[2] == hl_group
-            and pos == "inline"
-        then
-            return
+            at[#at + 1] = e
         end
-    end
 
-    for i = 1, #existing do
-        nvim_buf_del_extmark(bufnr, NAMESPACE_ID, existing[i][1])
-    end
+        self[ns] = by_row
+        return by_row
+    end,
+}
 
-    nvim_buf_set_extmark(bufnr, NAMESPACE_ID, row, anchor_col, {
-        virt_text_pos = "inline",
-        virt_text = { { text, hl_group } },
-        hl_mode = "combine",
-        priority = mark.extmark_priority or DEFAULT_EXTMARK_PRIORITY,
-        strict = false,
-    })
+--- @param bufnr integer
+--- @param first_row integer 0-based inclusive
+--- @param last_row integer 0-based exclusive
+--- @return witch-colors.renderer.ExtmarkIndex
+local function lazy_extmarks(bufnr, first_row, last_row)
+    return setmetatable({
+        _bufnr = bufnr,
+        _first_row = first_row,
+        _last_row = last_row,
+    }, ExtmarkIndex_MT)
 end
 
---- Apply a highlight to the mark's byte range.
---- @param bufnr integer
+--- Draw a span highlight extmark, or keep an identical existing one.
+--- @param ctx witch-colors.renderer.RenderCtx
+--- @param ns integer
 --- @param mark witch-colors.RowColorMark
-local function draw_span(bufnr, mark)
-    local hl_group = ensure_hl_group(mark)
-    if not hl_group then return end
+local function draw_span(ctx, ns, mark)
+    local group = ensure_group(mark, ctx.backdrop)
+    if not group then return end
 
-    nvim_buf_set_extmark(bufnr, NAMESPACE_ID, mark.row, mark.col_start, {
+    nvim_buf_set_extmark(ctx.bufnr, ns, mark.row, mark.col_start, {
         end_col = mark.col_end,
-        hl_group = hl_group,
-        priority = mark.extmark_priority or DEFAULT_EXTMARK_PRIORITY,
+        hl_group = group,
+        priority = mark.extmark_priority or DEFAULT_PRIORITY,
         strict = false,
+        invalidate = true,
+        undo_restore = false,
     })
 end
 
---- Render a single normalized mark.
---- @param bufnr integer
+
+
+--- Draw a swatch, or keep an identical existing one.
+--- @param ctx witch-colors.renderer.RenderCtx
+--- @param ns integer
 --- @param mark witch-colors.RowColorMark
-local function draw_mark(bufnr, mark)
-    if mark.swatch and mark.swatch ~= "" then
-        draw_swatch(bufnr, mark)
+local function draw_swatch(ctx, ns, mark)
+    local group = ensure_group(mark, ctx.backdrop)
+    if not group then return end
+
+    local row = mark.row
+    local col = mark.swatch_side == "right" and mark.col_end or mark.col_start
+    local text = mark.swatch
+    local priority = mark.extmark_priority or DEFAULT_PRIORITY
+
+--     local row_marks = ctx.extmarks[ns][row]
+--     local existing = row_marks and row_marks[col]
+--
+--     if existing then
+--         for i = 1, #existing do
+--             local d = existing[i][4]
+--             local chunk = d.virt_text and d.virt_text[1]
+--             if chunk and chunk[1] == text and chunk[2] == group and d.priority == priority
+--                 and not ctx.keep[existing[i][1]]
+--             then
+--                 ctx.keep[existing[i][1]] = true
+--                 return
+--             end
+--         end
+--     end
+
+    local id = nvim_buf_set_extmark(ctx.bufnr, ns, row, col, {
+        virt_text = { { text, group } },
+        virt_text_pos = "inline",
+        hl_mode = "combine",
+        priority = priority,
+        invalidate = true,
+        undo_restore = false,
+        strict = false,
+    })
+    ctx.keep[id] = true
+end
+-- local function draw_swatch(ctx, ns, mark)
+--     local group = ensure_group(mark, ctx.backdrop)
+--     if not group then return end
+--
+--     local row = mark.row
+--     local col = mark.swatch_side == "right" and mark.col_end or mark.col_start
+--     local text = mark.swatch
+--     local priority = mark.extmark_priority or DEFAULT_PRIORITY
+--
+--     local existing = nvim_buf_get_extmarks(
+--         ctx.bufnr, ns, { row, col }, { row, col }, DETAILS_ENABLED
+--     )
+--
+--     for i = 1, #existing do
+--         local details = existing[i][4]
+--         ---@cast details vim.api.keyset.extmark_details
+--
+--         local chunk = details.virt_text and details.virt_text[1]
+--         if chunk
+--             and chunk[1] == text
+--             and chunk[2] == group
+--             and details.priority == priority
+--         then
+--             return
+--         end
+--     end
+--
+--     for i = 1, #existing do
+--         nvim_buf_del_extmark(ctx.bufnr, ns, existing[i][1])
+--     end
+--
+--     nvim_buf_set_extmark(ctx.bufnr, ns, row, col, {
+--         virt_text = { { text, group } },
+--         virt_text_pos = "inline",
+--         hl_mode = "combine",
+--         priority = priority,
+--         strict = false,
+--     })
+-- end
+
+--- Render one mark (span or swatch).
+--- @param ctx witch-colors.renderer.RenderCtx
+--- @param namespaces { span: integer, swatch: integer }
+--- @param mark witch-colors.RowColorMark
+local function draw_mark(ctx, namespaces, mark)
+    local swatch = mark.swatch
+    if swatch and swatch ~= "" then
+        draw_swatch(ctx, namespaces.swatch, mark)
     else
-        draw_span(bufnr, mark)
+        draw_span(ctx, namespaces.span, mark)
     end
 end
 
---- Clear extmarks created by this module in the specified buffer range.
---- @param bufnr integer
---- @param start_row? integer
---- @param end_row? integer
-function M.clear(bufnr, start_row, end_row)
-    nvim_buf_clear_namespace(
-        bufnr,
-        NAMESPACE_ID,
-        start_row or 0,
-        end_row or -1
-    )
-end
+-- ============================================================================
+-- Public API
+-- ============================================================================
 
---- Render a single mark.
+--- Replace the marks of one scope in [first_row, last_row).
+--- Spans are cleared and redrawn; unchanged swatches stay, so text never jumps.
 --- @param bufnr integer
---- @param mark witch-colors.RowColorMark
-function M.render(bufnr, mark)
-    sync_normal_bg()
-    draw_mark(bufnr, mark)
-end
-
---- Render multiple marks, refreshing Normal only once.
---- @param bufnr integer
+--- @param first_row integer 0-based inclusive
+--- @param last_row integer 0-based exclusive
 --- @param marks witch-colors.RowColorMark[]
-function M.render_many(bufnr, marks)
-    sync_normal_bg()
+--- @param scope? witch-colors.RenderScope
+function M.render_range(bufnr, first_row, last_row, marks, scope)
+    if first_row >= last_row then return end
+
+    local namespaces = NAMESPACES[scope or DEFAULT_SCOPE]
+    local ctx = {
+        bufnr = bufnr,
+        backdrop = M.backdrop(bufnr),
+        extmarks = lazy_extmarks(bufnr, first_row, last_row),
+        keep = {},
+    }
+
+    -- The span is always cleared, so text never jumps just clear it directly
+    api.nvim_buf_clear_namespace(bufnr, namespaces.span, first_row, last_row)
+    api.nvim_buf_clear_namespace(bufnr, namespaces.swatch, first_row, last_row)
 
     for i = 1, #marks do
-        draw_mark(bufnr, marks[i])
+        draw_mark(ctx, namespaces, marks[i])
+    end
+
+    for ns, extmarks in pairs(ctx.extmarks) do
+        if type(ns) == "number" then
+            for _, cols in pairs(extmarks) do
+                for _, list in pairs(cols) do
+                    for i = 1, #list do
+                        local id = list[i][1]
+                        if not ctx.keep[id] then
+                            nvim_buf_del_extmark(ctx.bufnr, ns, id)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+--- Add marks without removing existing marks.
+--- @param bufnr integer
+--- @param marks witch-colors.RowColorMark[]
+--- @param scope? witch-colors.RenderScope
+function M.append_marks(bufnr, marks, scope)
+    local namespaces = NAMESPACES[scope or DEFAULT_SCOPE]
+    local ctx = {
+        bufnr = bufnr,
+        backdrop = M.backdrop(bufnr),
+    }
+
+    for i = 1, #marks do
+        draw_mark(ctx, namespaces, marks[i])
+    end
+end
+
+--- Clear a row range; all scopes unless `scope` is given.
+--- @param bufnr integer
+--- @param first_row? integer
+--- @param last_row? integer
+--- @param scope? witch-colors.RenderScope
+function M.clear_range(bufnr, first_row, last_row, scope)
+    first_row = first_row or 0
+    last_row = last_row or -1
+
+    for name, namespaces in pairs(NAMESPACES) do
+        if not scope or scope == name then
+            nvim_buf_clear_namespace(bufnr, namespaces.span, first_row, last_row)
+            nvim_buf_clear_namespace(bufnr, namespaces.swatch, first_row, last_row)
+        end
     end
 end
 
 ---Get or create a highlight group for a mark-like color spec.
 ---@param spec witch-colors.HLAttrs
 ---@return string|nil
-function M.hl_group(spec)
-    sync_normal_bg()
-    return ensure_hl_group(spec)
+function M.hl_group(spec, backgroup)
+    backgroup = backgroup or M.backdrop(0)
+    return ensure_group(spec, backgroup)
 end
 
 return M

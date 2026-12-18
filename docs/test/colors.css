@@ -22,10 +22,15 @@
   --test12: #000fff;
   --test13: #000fff;
   --test14: #ffffff;
-  --test19: #ffffff;
+  --test20: #000fff;
+  --test19: #f0f0a0;
+  --test19: #f0f0a0;
+  --test22: #ffffff;
 }
 
 .card {
+  fill: var(--test22);
+  fill: var(--test20);
   fill: var(--test19);
   fill: var(--test13);
   fill: var(--test12);

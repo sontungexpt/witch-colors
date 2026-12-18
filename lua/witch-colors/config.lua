@@ -78,7 +78,7 @@ local config = {
 
     excluded = {
         filetypes = { "NvimTree" },
-        buftypes = {},
+        buftypes = { },
         buffer = nil,
     },
 
@@ -171,6 +171,7 @@ local config = {
         var = {
             path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
+            render_scope = "viewport"
         },
 
         ---@type witch-colors.ParserSpec<witch-colors.parsers.Sgr.Config>

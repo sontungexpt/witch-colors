@@ -56,7 +56,7 @@ end
 --- - function(bufnr, filetype): custom predicate
 --- - string[] / table<string, true>: enabled when buffer filetype matches
 ---
---- @param setting witch-colors.Parser.Enabled|witch-colors.Provider.Enabled
+--- @param setting witch-colors.Source.Enabled
 --- @param bufnr integer
 --- @param filetype string
 --- @return boolean
@@ -98,7 +98,7 @@ end
 
 --- Attached provider specs.
 --- @type table<witch-colors.ProviderSpec, boolean>
-local attached_providers = setmetatable({}, { __mode = "k" })
+local attached_providers = {}
 
 --- Attach a provider once when it resolves as enabled.
 --- @param provider witch-colors.ProviderSpec
@@ -132,9 +132,9 @@ end
 --- Disabled providers that were previously attached are detached.
 ---
 --- @param bufnr integer
---- @return witch-colors.ProviderSpec[] providers
---- @return integer count
+--- @return table<witch-colors.RenderScope, witch-colors.ProviderSpec[]>
 function M.enabled_providers(bufnr)
+    local groups = {}
     local providers = config.providers
 
     -- Allow disabling all providers with `providers = false`.
@@ -142,24 +142,28 @@ function M.enabled_providers(bufnr)
         for provider in pairs(attached_providers) do
             detach_provider(provider)
         end
-        return {}, 0
+        return groups
     end
 
     local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
-
-    local result, count = {}, 0
-
     local seen = {}
+
     for name, provider in pairs(providers) do
         if type(provider) == "table" then
             seen[provider] = true
             ---@cast provider witch-colors.ProviderSpec
             provider.name = provider.name or name
             provider = lazy(provider)
+
             if is_enabled(provider.enabled, bufnr, filetype) then
                 attach_provider(provider)
-                count = count + 1
-                result[count] = provider
+                local scope = provider.render_scope or "changed"
+                local list = groups[scope]
+                if not list then
+                    list = {}
+                    groups[scope] = list
+                end
+                list[#list + 1] = provider
             else
                 detach_provider(provider)
             end
@@ -172,7 +176,7 @@ function M.enabled_providers(bufnr)
         end
     end
 
-    return result, count
+    return groups
 end
 
 -- ============================================================================
@@ -182,26 +186,32 @@ end
 --- Get enabled parsers.
 ---
 --- @param bufnr integer
---- @return witch-colors.ParserSpec[] parsers
---- @return integer count
+--- @return table<witch-colors.RenderScope, witch-colors.ParserSpec[]>
 function M.enabled_parsers(bufnr)
+    local groups = {}
+
     local parsers = config.parsers
-    -- Allow disabling all parsers with `parsers = false`.
     if type(parsers) ~= "table" then
-        return {}, 0
+        return groups
     end
 
-    local result, count = {}, 0
     local filetype = api.nvim_get_option_value("filetype", { buf = bufnr })
     for name, parser in pairs(parsers) do
         if type(parser) == "table" and is_enabled(parser.enabled, bufnr, filetype) then
             parser.name = parser.name or name
             parser = lazy(parser)
-            count = count + 1
-            result[count] = parser
+
+            local scope = parser.render_scope or "changed"
+            local list = groups[scope]
+            if not list then
+                list = {}
+                groups[scope] = list
+            end
+            list[#list + 1] = parser
         end
     end
-    return result, count
+
+    return groups
 end
 
 -- ============================================================================
@@ -477,16 +487,14 @@ end
 --- @param first_row integer
 --- @param last_row integer
 --- @param providers witch-colors.ProviderSpec[]
---- @param provider_count integer
 --- @return witch-colors.RowColorMark[] marks
 --- @return integer count
-function M.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
+function M.collect_provider_marks(bufnr, first_row, last_row, providers)
     ---@type witch-colors.RowColorMark[]
     local marks = {}
     local mark_count = 0
 
-    for i = 1, provider_count do
-        local provider = providers[i]
+    for _, provider in ipairs(providers) do
         local provide = provider.provide
         if provide then
             local extmark_priority = provider.extmark_priority
@@ -515,19 +523,14 @@ end
 --- @param first_row integer 0-based inclusive
 --- @param lines string[]
 --- @param parsers witch-colors.ParserSpec[]
---- @param parser_count integer
 --- @return witch-colors.RowColorMark[] marks
 --- @return integer count
-function M.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
-    if parser_count == 0 then return {}, 0 end
-
+function M.collect_parser_marks(bufnr, first_row, lines, parsers)
     ---@type witch-colors.RowColorMark[]
     local marks = {}
     local mark_count = 0
 
-    for parser_index = 1, parser_count do
-        local parser = parsers[parser_index]
-
+    for _, parser in ipairs(parsers) do
         local parse = parser.parse
         local patterns = parser.pattern
         local resolve = parser.resolve

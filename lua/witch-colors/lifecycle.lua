@@ -1,4 +1,4 @@
-local pairs, ipairs = pairs, ipairs
+local pairs, ipairs, next = pairs, ipairs, next
 local math_max, math_min, math_huge = math.max, math.min, math.huge
 local tbl_insert, tbl_sort, tbl_move = table.insert, table.sort, table.move
 
@@ -55,42 +55,47 @@ local AUGROUP_NAME = "witch-colors"
 --- Sorted, non-overlapping, non-adjacent dirty row ranges for one buffer.
 --- @alias witch-colors.lifecycle.DirtyRanges witch-colors.lifecycle.DirtyRange[]
 
---- @class (private) witch-colors.lifecycle.State
---- Whether automatic rendering is active.
---- @field enabled boolean
----
---- Attached buffers: bufnr -> attachment token.
---- Attachments are retained across enable/disable cycles to avoid creating
---- duplicate callbacks. A disabled attachment detaches on its next line change.
---- @field attached table<integer, table>
----
---- Pending dirty ranges per buffer (sorted, non-overlapping, non-adjacent; [1]=start row inclusive, [2]=end row exclusive).
---- An entry also means a render is already scheduled for that buffer.
---- @field dirty table<integer, witch-colors.lifecycle.DirtyRanges>
----
---- Buffers manually disabled by `M.disable(bufnr)`.
---- @field disabled table<integer, boolean>
-local state = {
-    enabled = false,
-    attached = {},
-    dirty = {},
-    disabled = {},
-}
+--- @class (private) witch-colors.lifecycle.BufferState
+--- @field token? table Attachment token. Retained across enable/disable cycles.
+--- @field dirty? witch-colors.lifecycle.DirtyRanges Pending dirty ranges (sorted, non-overlapping, non-adjacent). Presence means a render is scheduled.
+--- @field disabled? boolean Manually disabled by `M.disable(bufnr)`.
+
+--- @type boolean
+local enabled = false
+
+local INVALID_BUFFER_STATE = setmetatable({}, {
+    __newindex = function()
+        error("witch-colors: cannot set state for an invalid buffer")
+    end,
+})
+
+--- Buffer number to state, created on first index. Never nil.
+--- Invalid buffer numbers return a shared read-only sentinel (no leak).
+--- @type table<integer, witch-colors.lifecycle.BufferState>
+local buffers = setmetatable({}, {
+    __index = function(t, bufnr)
+        if not api.nvim_buf_is_valid(bufnr) then
+            return INVALID_BUFFER_STATE
+        end
+        local state = {}
+        t[bufnr] = state
+        return state
+    end,
+})
 
 --- Check whether a buffer is excluded by config or manually disabled.
 --- @param bufnr integer Buffer handle to check.
 --- @return boolean disabled True when the buffer should not be rendered.
 local function is_disabled(bufnr)
-    return is_excluded(bufnr) or state.disabled[bufnr] == true
+    return is_excluded(bufnr) or buffers[bufnr].disabled == true
 end
 
 --- Resolve a buffer number argument.
---- `nil` or `0` means the current buffer.
---- @param bufnr? integer
+--- `0` means the current buffer.
+--- @param bufnr integer
 --- @return integer
 local function resolve_bufnr(bufnr)
-    if bufnr == nil or bufnr == 0 then return api.nvim_get_current_buf() end
-    return bufnr
+    return bufnr == 0 and api.nvim_get_current_buf() or bufnr
 end
 
 -- ============================================================================
@@ -105,41 +110,39 @@ end
 --- @param bufnr integer Buffer handle to render.
 --- @param first_row integer 0-based inclusive start row.
 --- @param last_row integer 0-based exclusive end row.
---- @param parsers witch-colors.ParserSpec[] Enabled parser specs.
---- @param parser_count integer Number of enabled parsers.
---- @param providers witch-colors.ProviderSpec[] Enabled provider specs.
---- @param provider_count integer Number of enabled providers.
-local function render_rows(bufnr, first_row, last_row, parsers, parser_count, providers, provider_count)
-    -- Remove old marks in this range only, which also drops stale ones.
-    Renderer.clear(bufnr, first_row, last_row)
-
+--- @param parsers? witch-colors.ParserSpec[] Enabled parser specs.
+--- @param providers? witch-colors.ProviderSpec[] Enabled provider specs.
+--- @param scope? witch-colors.RenderScope
+local function render_rows(bufnr, first_row, last_row, parsers, providers, scope)
     -- Each entry is a list of marks from one source (parsers or providers).
     local sources = {}
 
-    if parser_count > 0 then
+    if parsers then
         -- Parsers work on text, so read the lines of this range.
         local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
-        local marks, count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers, parser_count)
+        local marks, count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers)
         if count > 0 then
             sources[#sources + 1] = marks
         end
     end
 
-    if provider_count > 0 then
+    if providers then
         -- Providers only need the row range.
-        local marks, count = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers, provider_count)
+        local marks, count = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers)
         if count > 0 then
             sources[#sources + 1] = marks
         end
     end
 
+    local marks = {}
     if next(sources) then
-        -- Decide which mark wins where sources overlap, then draw.
-        local marks, count = Scanner.resolve_overlaps(unpack(sources))
+        local resolved, count = Scanner.resolve_overlaps(unpack(sources))
         if count and count > 0 then
-            Renderer.render_many(bufnr, marks)
+            marks = resolved
         end
     end
+
+    Renderer.render_range(bufnr, first_row, last_row, marks, scope)
 end
 
 --- Get the visible buffer rows of a window.
@@ -167,14 +170,19 @@ local function visible_rows(win, line_count)
     return first_row, last_row
 end
 
---- Drop pending work and, optionally, rendered marks for a buffer.
+--- Drop pending work and rendered marks for a buffer that still exists.
 --- @param bufnr integer
---- @param clear_marks boolean
-local function reset_buffer(bufnr, clear_marks)
-    state.dirty[bufnr] = nil
-    if clear_marks and api.nvim_buf_is_valid(bufnr) then
-        Renderer.clear(bufnr)
+local function clear_buffer(bufnr)
+    buffers[bufnr].dirty = nil
+    if api.nvim_buf_is_valid(bufnr) then
+        Renderer.clear_range(bufnr)
     end
+end
+
+--- Forget all plugin state for a buffer.
+--- @param bufnr integer
+local function forget_buffer(bufnr)
+    buffers[bufnr] = nil
 end
 
 -- ============================================================================
@@ -189,128 +197,161 @@ local function range_starts_before(a, b)
     return a[1] < b[1]
 end
 
+--- Collect merged visible row ranges for a buffer in the current tabpage.
+--- @param bufnr integer
+--- @return integer[][] ranges Sorted, merged, non-overlapping visible row ranges.
+--- @return integer count
+local function collect_visible_ranges(bufnr)
+    local line_count = api.nvim_buf_line_count(bufnr)
+    local wins = api.nvim_tabpage_list_wins(0)
+    local ranges, raw_count = {}, 0
+
+    for i = 1, #wins do
+        local win = wins[i]
+        -- Ignore windows showing other buffers.
+        if api.nvim_win_get_buf(win) == bufnr then
+            local first_row, last_row = visible_rows(win, line_count)
+            if first_row then
+                raw_count = raw_count + 1
+                ranges[raw_count] = { first_row, last_row }
+            end
+        end
+    end
+
+    if raw_count < 2 then
+        return ranges, raw_count
+    end
+
+    -- Merge overlapping viewports so shared rows render once.
+    -- Example: [0,40) [30,70) [100,140) -> [0,70) [100,140)
+    -- Sorting by start row means overlaps can only be with the previous range.
+    tbl_sort(ranges, range_starts_before)
+
+    local merged_count = 1
+    for i = 2, raw_count do
+        local current = ranges[merged_count]
+        local next_range = ranges[i]
+
+        if next_range[1] <= current[2] then
+            -- It starts inside (or right after) `current`: extend the end.
+            -- math_max covers a range fully contained in `current`.
+            current[2] = math_max(current[2], next_range[2])
+        else
+            -- There is a gap: keep it as a separate range.
+            merged_count = merged_count + 1
+            ranges[merged_count] = next_range
+        end
+    end
+
+    for i = merged_count + 1, raw_count do
+        ranges[i] = nil
+    end
+
+    return ranges, merged_count
+end
+
+--- @class (private) witch-colors.lifecycle.FlushContext
+--- @field bufnr integer
+--- @field dirty_ranges witch-colors.lifecycle.DirtyRanges
+--- @field visible_ranges integer[][] Sorted, merged, non-overlapping visible row ranges.
+
+--- @alias witch-colors.lifecycle.ScopeHandler fun(ctx: witch-colors.lifecycle.FlushContext, parsers?: witch-colors.ParserSpec[], providers?: witch-colors.ProviderSpec[])
+
+--- Scope renderers by name.
+--- @type table<witch-colors.RenderScope, witch-colors.lifecycle.ScopeHandler>
+local SCOPE_HANDLERS = {
+    --- Render viewport-scoped specs over every visible range.
+    viewport = function(ctx, parsers, providers)
+        local bufnr, visible_ranges = ctx.bufnr, ctx.visible_ranges
+        for i = 1, #visible_ranges do
+            local range = visible_ranges[i]
+            render_rows(bufnr, range[1], range[2], parsers, providers, "viewport")
+        end
+    end,
+
+    --- Render changed-scoped specs over the intersection of dirty and visible ranges.
+    changed = function(ctx, parsers, providers)
+        local bufnr = ctx.bufnr
+        local dirty_ranges = ctx.dirty_ranges
+        local visible_ranges = ctx.visible_ranges
+        local visible_count = #visible_ranges
+        local dirty_count = #dirty_ranges
+        local visible_i, dirty_i = 1, 1
+
+        while visible_i <= visible_count and dirty_i <= dirty_count do
+            local visible = visible_ranges[visible_i]
+            local dirty = dirty_ranges[dirty_i]
+
+            local first_row = math_max(visible[1], dirty[1])
+            local last_row = math_min(visible[2], dirty[2])
+
+            if first_row < last_row then
+                render_rows(bufnr, first_row, last_row, parsers, providers)
+            end
+
+            if visible[2] < dirty[2] then
+                visible_i = visible_i + 1
+            else
+                dirty_i = dirty_i + 1
+            end
+        end
+    end,
+}
+
 --- Render the pending dirty rows of a buffer that are currently visible.
 ---
 --- There are two sorted lists of ranges:
----   views : rows shown on screen
----   dirty : rows that changed
+---   visible : rows shown on screen (merged across windows)
+---   dirty   : rows that changed
 --- Only their intersection needs rendering. Example:
----   views = [0,40)  [100,140)
----   dirty = [10,12) [50,60) [130,200)
----   result: [10,12) [130,140)
+---   visible = [0,40)  [100,140)
+---   dirty   = [10,12) [50,60) [130,200)
+---   result  : [10,12) [130,140)
 ---
 --- Range cost: O(W log W + W + D), W = windows, D = dirty ranges.
 ---
 --- @param bufnr integer Buffer handle to render.
---- @param expected witch-colors.lifecycle.DirtyRanges Batch this callback was scheduled for.
-local function flush_dirty(bufnr, expected)
+--- @param dirty_ranges witch-colors.lifecycle.DirtyRanges Batch this callback was scheduled for.
+local function flush_dirty(bufnr, dirty_ranges)
     -- A timer cannot be cancelled here, so an old one may still fire. If the
     -- current batch is not the one it was created for, there is nothing to do.
-    if state.dirty[bufnr] ~= expected then return end
+    if buffers[bufnr].dirty ~= dirty_ranges then return end
 
     -- Take the batch out BEFORE rendering. An invalidation that happens
     -- during rendering will then create a new batch with its own timer.
-    state.dirty[bufnr] = nil
+    buffers[bufnr].dirty = nil
 
     -- The plugin was disabled, or the buffer unloaded, while we were waiting.
-    if not state.enabled or not api.nvim_buf_is_loaded(bufnr) then return end
+    if not enabled or not api.nvim_buf_is_loaded(bufnr) then return end
 
     -- The buffer became excluded while we were waiting: remove its marks.
     if is_disabled(bufnr) then
-        reset_buffer(bufnr, true)
+        clear_buffer(bufnr)
         return
     end
 
-    -- ------------------------------------------------------------------
-    -- Step 1: collect what each window of the current tabpage shows.
-    -- ------------------------------------------------------------------
-
-    -- Needed to clip viewports to the end of the buffer.
-    local line_count = api.nvim_buf_line_count(bufnr)
-    -- `views` is a list of { first_row, last_row }.
-    local views, view_count = {}, 0
-
-    -- 0 means the current tabpage.
-    for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-        -- Ignore windows showing other buffers.
-        if api.nvim_win_get_buf(win) == bufnr then
-            local first_row, last_row = visible_rows(win, line_count)
-            -- nil means the window has no visible rows.
-            if first_row then
-                view_count = view_count + 1
-                views[view_count] = { first_row, last_row }
-            end
-        end
-    end
-
-    -- Nothing on screen: stop before doing any scanner work.
-    if view_count == 0 then return end
+    local visible_ranges, visible_range_count = collect_visible_ranges(bufnr)
+    if visible_range_count == 0 then return end
 
     -- ------------------------------------------------------------------
-    -- Step 2: merge viewports, so shared rows are rendered only once.
-    -- Example: [0,40) [30,70) [100,140) -> [0,70) [100,140)
+    -- Step 2: load parsers/providers and dispatch by scope.
     -- ------------------------------------------------------------------
 
-    -- `views[1 .. merged_count]` holds the merged result.
-    local merged_count = 1
-    if view_count > 1 then
-        -- Sorting by start row means overlaps can only be with the previous one.
-        tbl_sort(views, range_starts_before)
+    local parsers_group = Scanner.enabled_parsers(bufnr)
+    local providers_group = Scanner.enabled_providers(bufnr)
 
-        for i = 2, view_count do
-            local current = views[merged_count] -- last merged range
-            local view = views[i]               -- next candidate
+    --- @type witch-colors.lifecycle.FlushContext
+    local ctx = {
+        bufnr = bufnr,
+        dirty_ranges = dirty_ranges,
+        visible_ranges = visible_ranges,
+    }
 
-            if view[1] <= current[2] then
-                -- It starts inside (or right after) `current`: extend the end.
-                -- math_max covers a view fully contained in `current`.
-                current[2] = math_max(current[2], view[2])
-            else
-                -- There is a gap: keep it as a separate range.
-                merged_count = merged_count + 1
-                views[merged_count] = view
-            end
-        end
-    end
-    -- Entries after `merged_count` are leftovers and are never read.
-
-    -- ------------------------------------------------------------------
-    -- Step 3: load parsers and providers once for the whole flush.
-    -- ------------------------------------------------------------------
-
-    local parsers, parser_count = Scanner.enabled_parsers(bufnr)
-    local providers, provider_count = Scanner.enabled_providers(bufnr)
-
-    -- ------------------------------------------------------------------
-    -- Step 4: intersect `views` and `dirty_ranges` with two pointers.
-    -- Both are sorted, so each pointer only ever moves forward.
-    -- ------------------------------------------------------------------
-
-    local dirty_ranges = expected
-    local dirty_count = #dirty_ranges
-    local i = 1 -- position in `views`
-    local j = 1 -- position in `dirty_ranges`
-
-    -- Once either list is used up, no more intersections are possible.
-    while i <= merged_count and j <= dirty_count do
-        local view, dirty = views[i], dirty_ranges[j]
-
-        -- An intersection starts at the LATER start...
-        local first_row = math_max(view[1], dirty[1])
-        -- ...and ends at the EARLIER end.
-        local last_row = math_min(view[2], dirty[2])
-
-        -- start >= end means the two ranges do not overlap.
-        if first_row < last_row then
-            render_rows(bufnr, first_row, last_row, parsers, parser_count, providers, provider_count)
-        end
-
-        -- Discard whichever ends first: it cannot reach anything further.
-        -- The other one may still overlap the next range.
-        if view[2] < dirty[2] then
-            i = i + 1
-        else
-            j = j + 1
+    for scope, render in pairs(SCOPE_HANDLERS) do
+        local parsers = parsers_group[scope]
+        local providers = providers_group[scope]
+        if parsers or providers then
+            render(ctx, parsers, providers)
         end
     end
 end
@@ -331,12 +372,13 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
     if first_row >= last_row then return end
 
     -- Reuse the pending batch, or create one.
-    local ranges = state.dirty[bufnr]
+    local ranges = buffers[bufnr].dirty
     local is_new = ranges == nil -- remember it: a new batch needs a timer
     if is_new then
         ranges = {}
-        state.dirty[bufnr] = ranges
+        buffers[bufnr].dirty = ranges
     end
+    --- @cast ranges witch-colors.lifecycle.DirtyRanges
     local count = #ranges
 
     -- ------------------------------------------------------------------
@@ -354,7 +396,7 @@ local function mark_dirty(bufnr, first_row, last_row, immediate)
         if ranges[mid][2] < first_row then
             lo = mid + 1 -- `mid` is too high up: search after it
         else
-            hi = mid -- `mid` may be the answer: keep it
+            hi = mid     -- `mid` may be the answer: keep it
         end
     end
 
@@ -433,7 +475,7 @@ end
 ---
 --- @param bufnr integer
 local function attach_buffer(bufnr)
-    if state.attached[bufnr] then return end
+    if buffers[bufnr].token then return end
 
     -- Identifies this attachment, so an outdated callback detaches itself.
     local token = {}
@@ -442,20 +484,14 @@ local function attach_buffer(bufnr)
         -- Rows [first_row, last_row) were replaced by [first_row, new_last_row).
         -- Returning true detaches.
         on_lines = function(_, buf, _, first_row, last_row, new_last_row)
-            if state.attached[buf] ~= token then
+            if buffers[buf].token ~= token then
                 return true
             end
 
             -- Detach lazily when the plugin is disabled.
-            if not state.enabled then
-                state.attached[buf] = nil
-                reset_buffer(buf, false)
-                return true
-            end
-
-            if is_disabled(buf) then
-                state.attached[buf] = nil
-                reset_buffer(buf, true)
+            if not enabled or is_disabled(buf) then
+                buffers[buf].token = nil
+                clear_buffer(buf)
                 return true
             end
 
@@ -470,12 +506,12 @@ local function attach_buffer(bufnr)
 
         -- :edit!, reload from disk, etc.
         on_reload = function(_, buf)
-            if state.attached[buf] ~= token or not state.enabled then
+            if buffers[buf].token ~= token or not enabled then
                 return
             end
 
             if is_disabled(buf) then
-                reset_buffer(buf, true)
+                clear_buffer(buf)
                 return
             end
 
@@ -483,15 +519,15 @@ local function attach_buffer(bufnr)
         end,
 
         on_detach = function(_, buf)
-            if state.attached[buf] == token then
-                state.attached[buf] = nil
-                reset_buffer(buf, false)
+            -- Defensive: only the active attachment should clear shared state.
+            if buffers[buf].token == token then
+                forget_buffer(buf)
             end
         end,
     })
 
     if ok then
-        state.attached[bufnr] = token
+        buffers[bufnr].token = token
     end
 end
 
@@ -503,7 +539,7 @@ end
 --- @return integer|nil last_row 0-based exclusive.
 local function prepare_window(win)
     -- Do nothing when disabled, or when the window was closed meanwhile.
-    if not state.enabled or not api.nvim_win_is_valid(win) then
+    if not enabled or not api.nvim_win_is_valid(win) then
         return
     end
 
@@ -512,7 +548,7 @@ local function prepare_window(win)
 
     -- Excluded buffer: drop its pending work and highlights.
     if is_disabled(bufnr) then
-        reset_buffer(bufnr, true)
+        clear_buffer(bufnr)
         return
     end
 
@@ -570,7 +606,7 @@ end
 
 --- Queue a full visible-range render for every window in the current tab.
 local function schedule_tab_windows()
-    if not state.enabled then return end
+    if not enabled then return end
     for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
         schedule_window(win)
     end
@@ -600,20 +636,22 @@ end
 --- @param first_row? integer 0-based inclusive
 --- @param last_row? number 0-based exclusive
 function M.invalidate(bufnr, first_row, last_row)
-    if not state.enabled then return end
+    if not enabled then return end
     -- Missing bounds default to the whole buffer.
     mark_dirty(resolve_bufnr(bufnr), first_row or 0, last_row or math_huge)
 end
 
 --- Re-render a window.
 ---
---- @param win? integer Window handle, `0` or `nil` for the current window.
+--- @param win integer Window handle, `0` or `nil` for the current window.
 --- @param immediate? boolean Render now instead of deferring.
 function M.refresh(win, immediate)
-    if not state.enabled then return end
-    if not win or win == 0 then
-        win = api.nvim_get_current_win()
+    vim.validate("win", win, "number")
+    if not enabled then
+        require("witch-colors.notifier").warn("Witch-colors is not enabled.")
+        return
     end
+    win = win == 0 and api.nvim_get_current_win() or win
     schedule_window(win, immediate)
 end
 
@@ -629,9 +667,9 @@ function M.enable(bufnr)
     if bufnr then
         bufnr = resolve_bufnr(bufnr)
         if not api.nvim_buf_is_valid(bufnr) then return end
-        state.disabled[bufnr] = nil
+        buffers[bufnr].disabled = nil
 
-        if state.enabled then
+        if enabled then
             for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
                 if api.nvim_win_get_buf(win) == bufnr then
                     schedule_window(win)
@@ -642,13 +680,13 @@ function M.enable(bufnr)
     end
 
     -- Global enable clears per-buffer manual disables.
-    state.disabled = {}
+    for _, bs in pairs(buffers) do bs.disabled = nil end
 
-    if state.enabled then
+    if enabled then
         schedule_tab_windows()
         return
     end
-    state.enabled = true
+    enabled = true
 
     local group = api.nvim_create_augroup(AUGROUP_NAME, { clear = true })
 
@@ -686,22 +724,22 @@ function M.disable(bufnr)
     if bufnr then
         bufnr = resolve_bufnr(bufnr)
         if not api.nvim_buf_is_valid(bufnr) then return end
-        state.disabled[bufnr] = true
-        reset_buffer(bufnr, true)
+        buffers[bufnr].disabled = true
+        clear_buffer(bufnr)
         return
     end
 
-    if not state.enabled then return end
-    state.enabled = false
+    if not enabled then return end
+    enabled = false
 
     -- Pending timers will fail their identity check after this.
-    state.dirty = {}
+    for _, bs in pairs(buffers) do bs.dirty = nil end
 
     api.nvim_del_augroup_by_name(AUGROUP_NAME)
 
     for _, buf in ipairs(api.nvim_list_bufs()) do
         if api.nvim_buf_is_valid(buf) then
-            Renderer.clear(buf)
+            Renderer.clear_range(buf)
         end
     end
 end
