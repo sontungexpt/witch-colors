@@ -4,7 +4,7 @@ Highlight color values in Neovim as you edit. Put your cursor on a line with a c
 
 It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwind classes, CSS variables, Sass/Less `mix()`, xcolor (LaTeX) mixes, ANSI/SGR codes, and optional LSP document colors.
 
-Easy to use, easy to configure, easy to extend.
+`witch-colors` is a newer plugin with a focused goal: **simple defaults, modern Neovim API, good performance, and enough power to customize when you need it**.
 
 ## Preview
 
@@ -14,13 +14,15 @@ Easy to use, easy to configure, easy to extend.
 
 ## Features
 
-- 🎨 **Inline, real-color preview** — see the actual color as you type (`swatch`, `fg`, or `bg`), not just text guesses
-- 🔎 **Wide format coverage** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, Sass/Less `mix()`, LaTeX `xcolor` mixes (`red!50`)
-- ⚡ **Async variable resolution (no blocking)** — resolves `var(--name)` / `$name` by real source flow (current buffer + `@import`/`@use`/`@forward`), with cached local file + HTTP imports and stale-while-revalidate refresh
-- 🧭 **Project-aware Tailwind colors** — merges builtin palette with `tailwind.config.json` colors (loaded async & cached)
-- 🧠 **Smart by default** — parsers/providers run only where they make sense (filetype-aware `enabled`, per-buffer control, visible-range rendering)
-- 🔌 **LSP document colors (optional)** — use the built-in provider instead of Neovim’s `vim.lsp.document_color`
-- 🛠️ **Extensible & async-friendly** — add custom parsers/providers, call `invalidate()` when background work finishes, plus built-in `blink.cmp` / `nvim-cmp` color helpers
+- 🚀 **Easy to try** — `setup({})` works out of the box with sensible filetype-scoped defaults and a small API (`setup/enable/disable/refresh/invalidate`).
+- 🎨 **Inline, real-color preview** — see the actual color as you type (`swatch`, `fg`, or `bg`), not just text guesses.
+- 🔎 **Wide format coverage** — `#hex`/`0xRGB`, `rgb()`/`hsl()`, `hwb()`, `lab()`/`lch()`, `oklab()`/`oklch()`, `hsluv()`, CSS named colors, Tailwind classes, ANSI/SGR, Sass/Less `mix()`, LaTeX `xcolor` mixes (`red!50`).
+- ⚙️ **Clean, modern config** — clear parser/provider specs (`path`, `enabled`, `priority`, `config`) built on Neovim 0.10+ primitives (extmarks/namespaces/`nvim_set_hl`).
+- 🧩 **Parser + provider model** — parsers handle text patterns; providers handle positioned/external sources (like LSP), so each source stays simple.
+- ⚡ **Async-friendly by design** — variable resolution (`var(--name)` / `$name`, including `@import`/`@use`/`@forward`) and project `tailwind.config.json` colors are async & cached; providers can refresh with `invalidate()` without blocking rendering.
+- 🧠 **Smart by default** — visible-range rendering, dirty-range refreshes, and per-buffer control keep it fast.
+- 🔌 **LSP document colors (optional)** — use the built-in provider instead of Neovim’s `vim.lsp.document_color`.
+- 🛠️ **Easy to extend** — add custom parsers/providers, plus built-in `blink.cmp` / `nvim-cmp` color helpers.
 
 ## Requirements
 
@@ -88,6 +90,8 @@ require("witch-colors").setup({
     side = "left", -- "left" | "right"
   },
 
+  extmark_priority = 150,
+
   -- Buffers where detection/rendering is skipped.
   excluded = {
     filetypes = { "NvimTree" },
@@ -98,6 +102,7 @@ require("witch-colors").setup({
   -- Built-in parsers.
   -- enabled accepts: true | false | { "ft", ... } | { ft = true, ... } | function(bufnr, filetype): boolean
   -- priority is optional (number | fun(spec, bufnr): number). Lower wins. Default: math.huge.
+  -- render_scope is optional ("changed" | "viewport"). Default: "changed".
   -- Priority is shared between parser and provider results (not separate spaces).
   parsers = {
     hex = {
@@ -169,6 +174,7 @@ require("witch-colors").setup({
     var = {
       path = "witch-colors.parsers.var",
       enabled = css_and_js_enabled,
+      render_scope = "viewport",
     },
 
     sgr = {
@@ -363,7 +369,7 @@ my_parser = {
   path = "my.module",          -- optional: lazy-load parser module
   enabled = true,               -- true | { "css", "lua" } | function(bufnr, ft)
   priority = 20,                -- optional: lower wins (default: math.huge). Shared with providers.
-  render_on_dirty = "changes",  -- "changes" (default) | "viewport"
+  render_scope = "changed",     -- "changed" (default) | "viewport"
 
   -- Option A: pattern + resolve
   pattern = "my%-color%-%w+",   -- string | string[] | function(parser, line, bufnr, row)
@@ -387,11 +393,11 @@ my_parser = {
 }
 ```
 
-`render_on_dirty`:
-- `"changes"` (default): optimized. When buffer changes mark rows dirty (`nvim_buf_attach`), only those dirty rows intersected with the visible viewport are re-rendered.
+`render_scope`:
+- `"changed"` (default): optimized. When buffer changes mark rows dirty (`nvim_buf_attach`), only those dirty rows intersected with the visible viewport are re-rendered.
 - `"viewport"`: always re-render the full visible viewport when any dirty change happens. **Not the performance path** — use only when the parser really needs it.
 
-Example: a parser like `var` may need `"viewport"`. If a line defines `--test` now, but `var(--test)` elsewhere in the viewport was not resolved before (so that line was not in the dirty range), only re-rendering the changed `--test` line would miss updating those `var(--test)` usages. `render_on_dirty = "viewport"` forces a full viewport refresh in that case.
+Example: a parser like `var` may need `"viewport"`. If a line defines `--test` now, but `var(--test)` elsewhere in the viewport was not resolved before (so that line was not in the dirty range), only re-rendering the changed `--test` line would miss updating those `var(--test)` usages. `render_scope = "viewport"` forces a full viewport refresh in that case.
 
 `enabled` examples:
 
@@ -404,7 +410,7 @@ end
 ```
 
 **Where to put fields (when using `path`)**
-- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `render_on_dirty`, `config`  
+- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `render_scope`, `config`  
   (witch-colors reads these before loading the module)
 - **In the lazy module file (optional here):** `parse`, `pattern`, `resolve`, and your custom methods (e.g. `parse_color`)  
   (loaded only when needed)
