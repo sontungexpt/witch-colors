@@ -447,63 +447,6 @@ end
 --- @class (private) witch-colors.renderer.RenderCtx
 --- @field bufnr integer
 --- @field backdrop witch-colors.ColorRGB
---- @field extmarks witch-colors.renderer.ExtmarkIndex
---- @field keep table<integer, boolean>
-
-local DETAILS_ENABLED = { details = true }
-
---- @alias witch-colors.renderer.Extmark vim.api.keyset.get_extmark_item
---- @alias witch-colors.renderer.ExtmarkRowIndex table<integer, witch-colors.renderer.Extmark[]>
---- @alias witch-colors.renderer.ExtmarkIndex table<integer, table<integer, witch-colors.renderer.ExtmarkRowIndex>>
-
---- Lazy per-namespace extmark index for a row range.
---- Lookup shape: index[ns][row][col] = { extmark, ... }
---- Extmarks are fetched once per namespace.
-local ExtmarkIndex_MT = {
-    __index = function(self, ns)
-        --- @type table<integer, witch-colors.renderer.ExtmarkRowIndex>
-        local by_row = {}
-        local list = api.nvim_buf_get_extmarks(
-            self._bufnr, ns,
-            { self._first_row, 0 }, { self._last_row - 1, -1 },
-            DETAILS_ENABLED
-        )
-        for i = 1, #list do
-            local e = list[i] -- { id, row, col, details }
-            local row = e[2]
-            local col = e[3]
-
-            local cols = by_row[row]
-            if not cols then
-                cols = {}
-                by_row[row] = cols
-            end
-
-            local at = cols[col]
-            if not at then
-                at = {}
-                cols[col] = at
-            end
-
-            at[#at + 1] = e
-        end
-
-        self[ns] = by_row
-        return by_row
-    end,
-}
-
---- @param bufnr integer
---- @param first_row integer 0-based inclusive
---- @param last_row integer 0-based exclusive
---- @return witch-colors.renderer.ExtmarkIndex
-local function lazy_extmarks(bufnr, first_row, last_row)
-    return setmetatable({
-        _bufnr = bufnr,
-        _first_row = first_row,
-        _last_row = last_row,
-    }, ExtmarkIndex_MT)
-end
 
 --- Draw a span highlight extmark, or keep an identical existing one.
 --- @param ctx witch-colors.renderer.RenderCtx
@@ -513,7 +456,7 @@ local function draw_span(ctx, ns, mark)
     local group = ensure_group(mark, ctx.backdrop)
     if not group then return end
 
-    nvim_buf_set_extmark(ctx.bufnr, ns, mark.row, mark.col_start, {
+    return nvim_buf_set_extmark(ctx.bufnr, ns, mark.row, mark.col_start, {
         end_col = mark.col_end,
         hl_group = group,
         priority = mark.extmark_priority or DEFAULT_PRIORITY,
@@ -538,23 +481,7 @@ local function draw_swatch(ctx, ns, mark)
     local text = mark.swatch
     local priority = mark.extmark_priority or DEFAULT_PRIORITY
 
---     local row_marks = ctx.extmarks[ns][row]
---     local existing = row_marks and row_marks[col]
---
---     if existing then
---         for i = 1, #existing do
---             local d = existing[i][4]
---             local chunk = d.virt_text and d.virt_text[1]
---             if chunk and chunk[1] == text and chunk[2] == group and d.priority == priority
---                 and not ctx.keep[existing[i][1]]
---             then
---                 ctx.keep[existing[i][1]] = true
---                 return
---             end
---         end
---     end
-
-    local id = nvim_buf_set_extmark(ctx.bufnr, ns, row, col, {
+    return nvim_buf_set_extmark(ctx.bufnr, ns, row, col, {
         virt_text = { { text, group } },
         virt_text_pos = "inline",
         hl_mode = "combine",
@@ -563,47 +490,7 @@ local function draw_swatch(ctx, ns, mark)
         undo_restore = false,
         strict = false,
     })
-    ctx.keep[id] = true
 end
--- local function draw_swatch(ctx, ns, mark)
---     local group = ensure_group(mark, ctx.backdrop)
---     if not group then return end
---
---     local row = mark.row
---     local col = mark.swatch_side == "right" and mark.col_end or mark.col_start
---     local text = mark.swatch
---     local priority = mark.extmark_priority or DEFAULT_PRIORITY
---
---     local existing = nvim_buf_get_extmarks(
---         ctx.bufnr, ns, { row, col }, { row, col }, DETAILS_ENABLED
---     )
---
---     for i = 1, #existing do
---         local details = existing[i][4]
---         ---@cast details vim.api.keyset.extmark_details
---
---         local chunk = details.virt_text and details.virt_text[1]
---         if chunk
---             and chunk[1] == text
---             and chunk[2] == group
---             and details.priority == priority
---         then
---             return
---         end
---     end
---
---     for i = 1, #existing do
---         nvim_buf_del_extmark(ctx.bufnr, ns, existing[i][1])
---     end
---
---     nvim_buf_set_extmark(ctx.bufnr, ns, row, col, {
---         virt_text = { { text, group } },
---         virt_text_pos = "inline",
---         hl_mode = "combine",
---         priority = priority,
---         strict = false,
---     })
--- end
 
 --- Render one mark (span or swatch).
 --- @param ctx witch-colors.renderer.RenderCtx
@@ -636,8 +523,6 @@ function M.render_range(bufnr, first_row, last_row, marks, scope)
     local ctx = {
         bufnr = bufnr,
         backdrop = M.backdrop(bufnr),
-        extmarks = lazy_extmarks(bufnr, first_row, last_row),
-        keep = {},
     }
 
     -- The span is always cleared, so text never jumps just clear it directly
@@ -646,21 +531,6 @@ function M.render_range(bufnr, first_row, last_row, marks, scope)
 
     for i = 1, #marks do
         draw_mark(ctx, namespaces, marks[i])
-    end
-
-    for ns, extmarks in pairs(ctx.extmarks) do
-        if type(ns) == "number" then
-            for _, cols in pairs(extmarks) do
-                for _, list in pairs(cols) do
-                    for i = 1, #list do
-                        local id = list[i][1]
-                        if not ctx.keep[id] then
-                            nvim_buf_del_extmark(ctx.bufnr, ns, id)
-                        end
-                    end
-                end
-            end
-        end
     end
 end
 
