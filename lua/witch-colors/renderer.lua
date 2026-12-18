@@ -84,8 +84,8 @@ local DEFAULT_SCOPE = "changed"
 local NAMESPACES = setmetatable({}, {
     __index = function(t, scope)
         local namespaces = {
-            span = api.nvim_create_namespace("witch-colors_" .. scope .. "_span"),
-            swatch = api.nvim_create_namespace("witch-colors_" .. scope .. "_swatch"),
+            span = api.nvim_create_namespace("witch-color_span_" .. scope),
+            swatch = api.nvim_create_namespace("witch-color_swatch_" .. scope),
         }
         t[scope] = namespaces
         return namespaces
