@@ -284,25 +284,9 @@ M.is_excluded = function(bufnr)
     return false
 end
 
---- Read-only view of the active configuration.
----
---- Supports field access and iteration through `pairs`.
---- Direct assignment is rejected; use `override(opts)` to apply overrides.
----
+--- The current configuration.
 --- @type witch-colors.Config
-M.current = setmetatable({}, {
-    __index = config,
-
-    __newindex = function()
-        error("witch-colors config is read-only; call override(opts)")
-    end,
-
-    __pairs = function()
-        return pairs(config)
-    end,
-
-    __metatable = false,
-})
+M.current = config
 
 --- Apply user configuration overrides.
 ---
@@ -310,11 +294,11 @@ M.current = setmetatable({}, {
 --- Lists replace their previous values, while maps are merged.
 --- Invalid type changes preserve the existing configuration value.
 ---
---- Passing `nil` returns the current read-only configuration without
+--- Passing `nil` returns the current configuration without
 --- modifying it.
 ---
 --- @param override table|nil User configuration overrides.
---- @return witch-colors.Config Current read-only configuration.
+--- @return witch-colors.Config Current configuration.
 M.override = function(override)
     if override == nil then return M.current end
 

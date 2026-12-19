@@ -87,7 +87,9 @@ local buffers = setmetatable({}, {
 --- @param bufnr integer Buffer handle to check.
 --- @return boolean disabled True when the buffer should not be rendered.
 local function is_disabled(bufnr)
-    return is_excluded(bufnr) or buffers[bufnr].disabled == true
+    if is_excluded(bufnr) then return true end
+    local state = rawget(buffers, bufnr)
+    return state ~= nil and state.disabled == true
 end
 
 --- Resolve a buffer number argument.
@@ -114,34 +116,7 @@ end
 --- @param providers? witch-colors.ProviderSpec[] Enabled provider specs.
 --- @param scope? witch-colors.RenderScope
 local function render_rows(bufnr, first_row, last_row, parsers, providers, scope)
-    -- Each entry is a list of marks from one source (parsers or providers).
-    local sources = {}
-
-    if parsers then
-        -- Parsers work on text, so read the lines of this range.
-        local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
-        local marks, count = Scanner.collect_parser_marks(bufnr, first_row, lines, parsers)
-        if count > 0 then
-            sources[#sources + 1] = marks
-        end
-    end
-
-    if providers then
-        -- Providers only need the row range.
-        local marks, count = Scanner.collect_provider_marks(bufnr, first_row, last_row, providers)
-        if count > 0 then
-            sources[#sources + 1] = marks
-        end
-    end
-
-    local marks = {}
-    if next(sources) then
-        local resolved, count = Scanner.resolve_overlaps(unpack(sources))
-        if count and count > 0 then
-            marks = resolved
-        end
-    end
-
+    local marks = Scanner.collect_marks(bufnr, first_row, last_row, parsers, providers)
     Renderer.render_range(bufnr, first_row, last_row, marks, scope)
 end
 
@@ -682,33 +657,29 @@ function M.enable(bufnr)
     -- Global enable clears per-buffer manual disables.
     for _, bs in pairs(buffers) do bs.disabled = nil end
 
-    if enabled then
-        schedule_tab_windows()
-        return
+    if not enabled then
+        enabled = true
+
+        api.nvim_create_autocmd({
+            "BufWinEnter",
+            "WinScrolled",
+            "TabEnter",
+        }, {
+            group = api.nvim_create_augroup(AUGROUP_NAME, { clear = true }),
+            callback = function(args)
+                local event = args.event
+
+                if event == "WinScrolled" then
+                    schedule_scrolled_windows()
+                elseif event == "TabEnter" then
+                    schedule_tab_windows()
+                else
+                    -- BufWinEnter: the current window has just displayed a buffer.
+                    schedule_window(api.nvim_get_current_win())
+                end
+            end,
+        })
     end
-    enabled = true
-
-    local group = api.nvim_create_augroup(AUGROUP_NAME, { clear = true })
-
-    api.nvim_create_autocmd({
-        "BufWinEnter",
-        "WinScrolled",
-        "TabEnter",
-    }, {
-        group = group,
-        callback = function(args)
-            local event = args.event
-
-            if event == "WinScrolled" then
-                schedule_scrolled_windows()
-            elseif event == "TabEnter" then
-                schedule_tab_windows()
-            else
-                -- BufWinEnter: the current window has just displayed a buffer.
-                schedule_window(api.nvim_get_current_win())
-            end
-        end,
-    })
 
     -- Buffers that are already displayed in the current tabpage.
     schedule_tab_windows()

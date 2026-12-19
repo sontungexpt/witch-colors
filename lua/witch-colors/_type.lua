@@ -63,13 +63,10 @@
 -- Shared by parsers and providers
 -- ============================================================================
 
---- `true` always enables; a list/map matches filetypes; a function decides dynamically.
---- @alias witch-colors.Source.Enabled boolean|string[]|table<string, boolean>|fun(bufnr: integer, filetype: string): boolean|nil
-
---- @alias witch-colors.Source.Priority integer|fun(spec: witch-colors.ParserSpec|witch-colors.ProviderSpec, bufnr: integer): integer|nil
-
 --- "changed" re-renders dirty rows; "viewport" re-renders the whole visible viewport.
 --- @alias witch-colors.RenderScope "changed"|"viewport"
+
+--- @alias witch-colors.Source.Priority integer|fun(source: witch-colors.Source, bufnr: integer): integer|nil
 
 --- Fields shared by parser and provider implementations.
 --- @class witch-colors.Source
@@ -77,10 +74,13 @@
 --- @field extmark_priority? integer See `vim.api.nvim_buf_set_extmark`.
 --- @field render_scope?     witch-colors.RenderScope Defaults to "changed".
 
+--- `true` always enables; a list/map matches filetypes; a function decides dynamically.
+--- @alias witch-colors.SourceSpec.Enabled boolean|string[]|table<string, boolean>|fun(bufnr: integer, filetype: string): boolean|nil
+
 --- Fields shared by parser and provider config entries.
---- @class witch-colors.SourceSpec
+--- @class witch-colors.SourceSpec : witch-colors.Source
 --- @field name?    string Defaults to its key in the config.
---- @field enabled? witch-colors.Source.Enabled
+--- @field enabled? witch-colors.SourceSpec.Enabled
 --- @field path?    string Module whose implementation is loaded lazily.
 
 
@@ -117,7 +117,8 @@
 --- @field resolve? fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil Called for each pattern match.
 
 --- Parser config entry (keyed in `config.parsers`).
---- @class witch-colors.ParserSpec<C> : witch-colors.Parser, witch-colors.SourceSpec
+--- @generic C : table
+--- @class witch-colors.ParserSpec<C> : witch-colors.SourceSpec, witch-colors.Parser
 --- @field config? C Parser-owned options (validate before use).
 
 -- ============================================================================
@@ -136,7 +137,7 @@
 
 --- Provider config entry (keyed in `config.providers`).
 --- @generic C : table
---- @class witch-colors.ProviderSpec<C> : witch-colors.Provider, witch-colors.SourceSpec
+--- @class witch-colors.ProviderSpec<C> : witch-colors.SourceSpec, witch-colors.Provider
 --- @field config? C Provider-owned options (validate before use).
 
 -- ============================================================================

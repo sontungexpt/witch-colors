@@ -1,11 +1,17 @@
 local type, pairs, ipairs, select = type, pairs, ipairs, select
 local getmetatable, setmetatable = getmetatable, setmetatable
 local str_find, str_sub, str_byte = string.find, string.sub, string.byte
-local tbl_pack, tbl_sort = table.pack or vim.F.pack_len, table.sort
+local tbl_pack, tbl_sort, tbl_move = table.pack or vim.F.pack_len, table.sort, table.move
 local api = vim.api
 local HUGE = math.huge
 
 local config = require("witch-colors.config").current
+
+---@class (private) witch-colors.scanner.ResolvedMark.SOURCE_KEY
+local SOURCE_KEY = {}
+
+---@class (private) witch-colors.scanner.ResolvedMark : witch-colors.RowColorMark
+---@field [witch-colors.scanner.ResolvedMark.SOURCE_KEY] witch-colors.SourceSpec Internal source stored under SOURCE_KEY.
 
 local M = {}
 
@@ -15,7 +21,7 @@ local M = {}
 
 --- Metatable `__index`: resolve a missing field from the spec's module.
 ---
---- @param spec witch-colors.ParserSpec|witch-colors.ProviderSpec
+--- @param spec witch-colors.SourceSpec
 --- @param key any
 --- @return any
 local function lazy_index(spec, key)
@@ -34,7 +40,7 @@ end
 
 --- Enable lazy loading for implementation fields.
 ---
---- @generic T : witch-colors.ParserSpec|witch-colors.ProviderSpec
+--- @generic T : witch-colors.SourceSpec
 --- @param spec T
 --- @return T
 local function lazy(spec)
@@ -56,7 +62,7 @@ end
 --- - function(bufnr, filetype): custom predicate
 --- - string[] / table<string, true>: enabled when buffer filetype matches
 ---
---- @param setting witch-colors.Source.Enabled
+--- @param setting witch-colors.SourceSpec.Enabled
 --- @param bufnr integer
 --- @param filetype string
 --- @return boolean
@@ -78,19 +84,6 @@ local function is_enabled(setting, bufnr, filetype)
     return false
 end
 
----@param spec witch-colors.ParserSpec|witch-colors.ProviderSpec
----@param bufnr integer
----@return integer
-local function priority_of(spec, bufnr)
-    local priority = spec.priority
-    if type(priority) == "function" then
-        priority = priority(spec, bufnr)
-    end
-    if type(priority) == "number" then
-        return priority
-    end
-    return HUGE
-end
 
 -- ============================================================================
 -- Providers
@@ -301,15 +294,14 @@ end
 --- Explicit fg/bg values are ignored when semantic `color` is provided.
 ---
 --- @param mark witch-colors.ColorMark|witch-colors.SemanticColorMark|witch-colors.RowColorMark
+--- @param source witch-colors.Source
 --- @param row integer 0-based buffer row
---- @param priority? integer
---- @param extmark_priority? integer
---- @return witch-colors.RowColorMark
-local function normalize_mark(mark, row, priority, extmark_priority)
+--- @return witch-colors.scanner.ResolvedMark
+local function normalize_mark(mark, source, row)
     ---@cast mark witch-colors.RowColorMark|witch-colors.SemanticColorMark
     mark.row = mark.row or row
-    mark.priority = mark.priority or priority or HUGE
-    mark.extmark_priority = mark.extmark_priority or extmark_priority or config.extmark_priority
+    mark.extmark_priority = mark.extmark_priority or source.extmark_priority or config.extmark_priority
+    mark[SOURCE_KEY] = source
 
     local color = mark.color
 
@@ -332,7 +324,7 @@ local function normalize_mark(mark, row, priority, extmark_priority)
             mark.bg = nil
             mark.swatch = nil
         end
-        return mark --[[@as witch-colors.RowColorMark]]
+        return mark --[[@as witch-colors.scanner.ResolvedMark]]
     end
 
     -- The parser defines its own so keep it as is. The style in the config is doesn't matter.
@@ -341,7 +333,28 @@ local function normalize_mark(mark, row, priority, extmark_priority)
     -- For example sgr color has both fg/bg values so if we just support global color it can not describe it accurately.
     -- Exp: \x1b[38;2;255;0;0;48;2;0;0;0m (Red text on black background)\x1b[0m
 
-    return mark --[[@as witch-colors.RowColorMark]]
+    return mark --[[@as witch-colors.scanner.ResolvedMark]]
+end
+
+--- Resolve mark priority lazily (only when conflict resolution needs it).
+--- @param bufnr integer
+--- @param mark witch-colors.scanner.ResolvedMark
+--- @return number
+local function mark_priority(bufnr, mark)
+    local p = mark.priority
+    if p ~= nil then return p end
+
+    local source = mark[SOURCE_KEY]
+    local sp = source and source.priority
+    if type(sp) == "function" then
+        p = sp(source, bufnr)
+    else
+        p = sp
+    end
+
+    if p == nil then p = HUGE end
+    mark.priority = p
+    return p
 end
 
 -- ============================================================================
@@ -361,65 +374,59 @@ end
 -- If all three are equal, either mark may win.
 -- ============================================================================
 
---- Compare two marks: upper rows first, then the stronger mark first.
---- Returning `true` means `a` must come before `b`.
----
+--- Sort by position; longer span first when starts match.
 --- @param a witch-colors.RowColorMark
 --- @param b witch-colors.RowColorMark
 --- @return boolean
-local function compare_marks(a, b)
-    -- Keep marks of the same row next to each other.
+local function by_position(a, b)
     if a.row ~= b.row then return a.row < b.row end
+    if a.col_start ~= b.col_start then return a.col_start < b.col_start end
+    return (a.col_end - a.col_start) > (b.col_end - b.col_start)
+end
 
-    -- Rule 1: the lower priority wins.
-    local pa, pb = a.priority or HUGE, b.priority or HUGE
+--- Stronger conflicting mark first.
+--- @param bufnr integer
+--- @param a witch-colors.scanner.ResolvedMark
+--- @param b witch-colors.scanner.ResolvedMark
+--- @return boolean
+local function wins_over(bufnr, a, b)
+    local pa, pb = mark_priority(bufnr, a), mark_priority(bufnr, b)
     if pa ~= pb then return pa < pb end
 
-    -- Rule 2: the longer range wins.
     local la, lb = a.col_end - a.col_start, b.col_end - b.col_start
     if la ~= lb then return la > lb end
 
-    -- Rule 3: the leftmost mark wins.
     return a.col_start < b.col_start
 end
 
 --- Resolve overlaps across multiple mark lists.
 ---
---- A mark is dropped only if it overlaps a mark that is actually kept.
+--- Non-conflicting marks are accepted without priority calls.
+--- Conflicting marks are resolved lazily: lower priority wins, then longer
+--- span, then leftmost start. A blocked mark is dropped.
 ---
+--- @param bufnr integer
 --- @param ... witch-colors.RowColorMark[]|nil Mark lists to merge and resolve.
 --- @return witch-colors.RowColorMark[] marks Sorted by row.
 --- @return integer count Number of marks in `marks`.
-function M.resolve_overlaps(...)
-    -- ------------------------------------------------------------------------
-    -- STEP 1: merge all input lists into one array, `marks`.
-    -- ------------------------------------------------------------------------
-    --- @type witch-colors.RowColorMark[]
-    local marks = {}
-    local mark_count = 0
-
-    -- `clean` = "so far the input is in order and nothing overlaps".
+function M.resolve_overlaps(bufnr, ...)
+    local items = {}
+    local total = 0
     local clean = true
-    -- Row and end column of the previous mark.
     local prev_row, prev_end = -1, 0
 
-    -- `...` holds any number of lists; select("#", ...) counts them, nils too.
     for list_index = 1, select("#", ...) do
-        -- Get the list at position `list_index`.
         local list = select(list_index, ...)
         if list then
             for i = 1, #list do
                 local mark = list[i]
                 local col_start, col_end = mark.col_start, mark.col_end
-                -- Skip empty ranges: there is nothing to highlight.
                 if col_end > col_start then
-                    mark_count = mark_count + 1
-                    marks[mark_count] = mark
+                    total = total + 1
+                    items[total] = mark
 
                     if clean then
                         local row = mark.row
-                        -- On an earlier row, or starting before the previous
-                        -- mark ends => out of order or overlapping.
                         if row < prev_row or (row == prev_row and col_start < prev_end) then
                             clean = false
                         else
@@ -431,52 +438,98 @@ function M.resolve_overlaps(...)
         end
     end
 
-    -- FAST PATH: nothing to sort or drop, return right away.
-    if clean then
-        return marks, mark_count
-    end
+    if clean or total < 2 then return items, total end
+    tbl_sort(items, by_position)
 
-    -- ------------------------------------------------------------------------
-    -- STEP 2: sort by row, strongest marks first.
-    -- ------------------------------------------------------------------------
-    tbl_sort(marks, compare_marks)
+    local marks, count = {}, 0
+    local i = 1
+    while i <= total do
+        local head = items[i]
+        local row, cluster_end = head.row, head.col_end
+        local stop = i
 
-    -- ------------------------------------------------------------------------
-    -- STEP 3: keep a mark only if it overlaps no mark already kept.
-    -- Results overwrite the front of `marks`, so no new array is needed.
-    -- `count` = marks kept, `i` = current mark (always count < i).
-    -- ------------------------------------------------------------------------
-    local count = 0
-    -- Position of the first kept mark on the current row.
-    local row_first = 1
-    local row --- @type integer?
-
-    for i = 1, mark_count do
-        local mark = marks[i]
-        -- Clear the slot, so no leftovers remain at the end of the array.
-        marks[i] = nil
-
-        -- A new row starts: earlier rows can no longer overlap.
-        if mark.row ~= row then
-            row, row_first = mark.row, count + 1
+        while stop < total do
+            local next_mark = items[stop + 1]
+            if next_mark.row ~= row or next_mark.col_start >= cluster_end then break end
+            if next_mark.col_end > cluster_end then cluster_end = next_mark.col_end end
+            stop = stop + 1
         end
 
-        local col_start, col_end = mark.col_start, mark.col_end
-
-        -- Walk past every kept mark on this row that does NOT overlap.
-        local k = row_first
-        while k <= count and (col_start >= marks[k].col_end or col_end <= marks[k].col_start) do
-            k = k + 1
-        end
-
-        -- The loop reached the end => no overlap, keep this mark.
-        if k > count then
+        if stop == i then
             count = count + 1
-            marks[count] = mark
+            marks[count] = head
+        else
+            local accepted, accepted_count = {}, 0
+            for _ = i, stop do
+                local best, best_i
+                for k = i, stop do
+                    local candidate = items[k]
+                    if candidate and (not best or wins_over(bufnr, candidate, best)) then
+                        best, best_i = candidate, k
+                    end
+                end
+                if not best then break end
+                items[best_i] = nil
+
+                local blocked = false
+                for k = 1, accepted_count do
+                    local kept = accepted[k]
+                    if not (best.col_start >= kept.col_end or best.col_end <= kept.col_start) then
+                        blocked = true
+                        break
+                    end
+                end
+
+                if not blocked then
+                    accepted_count = accepted_count + 1
+                    accepted[accepted_count] = best
+                end
+            end
+
+            if accepted_count > 1 then tbl_sort(accepted, by_position) end
+            if tbl_move then
+                tbl_move(accepted, 1, accepted_count, count + 1, marks)
+                count = count + accepted_count
+            else
+                for k = 1, accepted_count do
+                    count = count + 1
+                    marks[count] = accepted[k]
+                end
+            end
         end
+
+        i = stop + 1
     end
 
     return marks, count
+end
+
+--- Collect resolved color marks for a row range.
+---
+--- The result is non-overlapping and every mark has `row` set.
+---
+--- @param bufnr integer
+--- @param first_row integer 0-based inclusive
+--- @param last_row integer 0-based exclusive
+--- @param parsers? witch-colors.ParserSpec[]
+--- @param providers? witch-colors.ProviderSpec[]
+--- @return witch-colors.RowColorMark[] marks
+--- @return integer count
+function M.collect_marks(bufnr, first_row, last_row, parsers, providers)
+    if first_row >= last_row then return {}, 0 end
+
+    local marks, count = {}, 0
+    if parsers and next(parsers) then
+        local lines = api.nvim_buf_get_lines(bufnr, first_row, last_row, false)
+        if #lines > 0 then
+            marks, count = M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
+        end
+    end
+
+    marks, count = M.collect_provider_marks(bufnr, first_row, last_row, providers, marks, count)
+    if count == 0 then return marks, 0 end
+
+    return M.resolve_overlaps(bufnr, marks)
 end
 
 --- Collect color marks from providers for a visible range.
@@ -486,19 +539,19 @@ end
 --- @param bufnr integer
 --- @param first_row integer
 --- @param last_row integer
---- @param providers witch-colors.ProviderSpec[]
+--- @param providers? witch-colors.ProviderSpec[]
+--- @param marks? witch-colors.RowColorMark[]
+--- @param count? integer
 --- @return witch-colors.RowColorMark[] marks
 --- @return integer count
-function M.collect_provider_marks(bufnr, first_row, last_row, providers)
-    ---@type witch-colors.RowColorMark[]
-    local marks = {}
-    local mark_count = 0
+function M.collect_provider_marks(bufnr, first_row, last_row, providers, marks, count)
+    marks = marks or {}
+    count = count or #marks
+    if not providers then return marks, count end
 
     for _, provider in ipairs(providers) do
         local provide = provider.provide
         if provide then
-            local extmark_priority = provider.extmark_priority
-            local priority = priority_of(provider, bufnr)
             local provided = provide(provider, bufnr, first_row, last_row)
             if provided then
                 for j = 1, #provided do
@@ -506,15 +559,15 @@ function M.collect_provider_marks(bufnr, first_row, last_row, providers)
                     local row = mark.row
                     --- No need to check type of row here to avoid silent error
                     if row >= first_row and row < last_row then
-                        mark_count = mark_count + 1
-                        marks[mark_count] = normalize_mark(mark, row, priority, extmark_priority)
+                        count = count + 1
+                        marks[count] = normalize_mark(mark, provider, row)
                     end
                 end
             end
         end
     end
 
-    return marks, mark_count
+    return marks, count
 end
 
 --- Collect normalized color marks for a line range.
@@ -522,22 +575,22 @@ end
 --- @param bufnr integer
 --- @param first_row integer 0-based inclusive
 --- @param lines string[]
---- @param parsers witch-colors.ParserSpec[]
+--- @param parsers? witch-colors.ParserSpec[]
+--- @param marks? witch-colors.RowColorMark[]
+--- @param count? integer
 --- @return witch-colors.RowColorMark[] marks
 --- @return integer count
-function M.collect_parser_marks(bufnr, first_row, lines, parsers)
-    ---@type witch-colors.RowColorMark[]
-    local marks = {}
-    local mark_count = 0
+function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
+    marks = marks or {}
+    count = count or #marks
+    if not parsers then return marks, count end
 
     for _, parser in ipairs(parsers) do
         local parse = parser.parse
         local patterns = parser.pattern
         local resolve = parser.resolve
-        local extmark_priority = parser.extmark_priority
 
         local patterns_callable = type(patterns) == "function"
-        local priority = priority_of(parser, bufnr)
 
         for line_index = 1, #lines do
             local line = lines[line_index]
@@ -549,8 +602,8 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers)
                     for i = 1, #parsed do
                         local mark = parsed[i]
                         if mark then
-                            mark_count = mark_count + 1
-                            marks[mark_count] = normalize_mark(mark, row, priority, extmark_priority)
+                            count = count + 1
+                            marks[count] = normalize_mark(mark, parser, row)
                         end
                     end
                 end
@@ -583,8 +636,8 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers)
                         end
 
                         if mark then
-                            mark_count = mark_count + 1
-                            marks[mark_count] = normalize_mark(mark, row, priority, extmark_priority)
+                            count = count + 1
+                            marks[count] = normalize_mark(mark, parser, row)
                         end
                     end
                 end
@@ -592,7 +645,7 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers)
         end
     end
 
-    return marks, mark_count
+    return marks, count
 end
 
 return M
