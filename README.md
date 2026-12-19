@@ -374,7 +374,7 @@ require("witch-colors").setup({
 
 ## Extend (custom parser/provider)
 
-See [cookbook.md](./COOKBOOK.md) for the full guide (parser/provider API, mark fields, async examples, lazy modules).
+New to this? Start with [COOKBOOK.md](./COOKBOOK.md) (step-by-step copy/paste examples, API, mark fields, async, lazy modules).
 
 Quick parser example:
 

@@ -20,6 +20,14 @@ It covers the full API surface used by custom sources: config fields, function s
 
 ## 1. Concepts
 
+### Spec vs source (important)
+
+- **Spec** = the entry you put in `setup({ parsers = { ... } })` / `setup({ providers = { ... } })`.
+  It contains config like `path`, `enabled`, `config`, `priority`, etc.
+- **Source/module** = the implementation table (inline in spec, or returned by `require(path)`).
+  It contains behavior like `parse/pattern/resolve` or `attach/detach/provide`.
+- When using `path`, witch-colors uses the spec and lazy-loads the module when needed. In callbacks, the first argument (`parser` / `provider`) is that source spec object (so you can read `parser.config`, `provider.priority`, etc.).
+
 `witch-colors` renders colors from two source types:
 
 | Source | Use when | Input | Output |
@@ -43,7 +51,7 @@ For full mark fields/types, see [Mark shape (return value)](#6-mark-shape-return
 
 ### Parser (simplest: inline)
 
-Put this in your `init.lua` / plugin config:
+Put this in your `init.lua` / plugin config (then open a `.lua` or `.css` file and type `brand-blue` to test):
 
 ```lua
 require("witch-colors").setup({
@@ -325,26 +333,50 @@ Use `path` when your parser/provider grows. Setup stays small; implementation li
 
 ### Where fields go
 
-Rule of thumb: put `path`, `enabled`, and `config` in setup spec. Put behavior in the module (or inline in spec if you don't use `path`).
+There are 2 ways to write a parser/provider:
 
-| Field | Must be in setup spec? | Can be in lazy module? | Notes |
-| --- | --- | --- | --- |
-| `path` | ✅ Yes | ❌ No | Module to lazy-load. |
-| `enabled` | ✅ Yes | ❌ No | Checked before loading/using source. |
-| `config` | ✅ Recommended | ❌ No (use spec) | Your options; module reads `source.config`. |
-| `name` | No | ✅ Yes | Defaults to config key. |
-| `priority` | No | ✅ Yes | Number or function. |
-| `extmark_priority` | No | ✅ Yes | Extmark priority. |
-| `render_scope` | No | ✅ Yes | `"changed"` / `"viewport"`. |
-| `pattern` (parser) | No | ✅ Yes | String/list/function. |
-| `resolve` (parser) | No | ✅ Yes | Match -> mark. |
-| `parse` (parser) | No | ✅ Yes | Line -> marks. |
-| `attach` (provider) | No | ✅ Yes | Called when enabled. |
-| `detach` (provider) | No | ✅ Yes | Called when disabled. |
-| `provide` (provider) | No | ✅ Yes | Return cached marks for range. |
-| custom methods/fields | No | ✅ Yes | Any helper data/functions. |
+#### Option A — Inline (easiest, no module file)
 
-> The setup spec can contain any of these fields. The table only shows what must be in setup when using lazy `path`.
+Put everything in `setup({ ... })`. No `path` needed.
+
+```lua
+parsers.my_brand = {
+  enabled = { "lua" },
+  pattern = "brand%-blue",
+  resolve = function(_, match)
+    return { color = "#0055FF", col_start = match.col_start, col_end = match.col_end }
+  end,
+}
+```
+
+#### Option B — Lazy module (recommended for bigger code)
+
+Split into 2 places:
+
+1. **Setup spec** (`init.lua`) — small config only
+2. **Module file** (`lua/my/parser.lua`) — real code
+
+**Setup spec (put these here):**
+
+| Field | Required? | Why |
+| --- | --- | --- |
+| `path` | **Required** | Tells witch-colors which module to load. |
+| `enabled` | **Required** | Checked before loading the module. |
+| `config` | Optional (put here if used) | Options passed to your module as `source.config`. |
+
+**Module file (put these here):**
+
+| Field | Put in module? | Notes |
+| --- | --- | --- |
+| `parse` / `pattern` / `resolve` | Recommended | Parser logic. |
+| `attach` / `detach` / `provide` | Recommended | Provider logic. |
+| `priority` | Recommended | Can also be in setup spec. |
+| `extmark_priority` | Recommended | Can also be in setup spec. |
+| `render_scope` | Recommended | Can also be in setup spec. |
+| `name` | Optional | Defaults to config key. |
+| helper functions/fields | Recommended | Keep implementation in module. |
+
+Simple rule: **`path` + `enabled` (+ `config`) in setup; code in module.**
 
 ### Parser module example
 
