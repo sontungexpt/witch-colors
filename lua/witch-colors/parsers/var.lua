@@ -38,6 +38,7 @@
 ---   - Buffer scan: shared buffer_scan (changedtick-keyed, BufWipeout-safe).
 ---   - File content: util.file (stat+size cache, derived invalidation).
 ---   - URL content: util.net (content cache, derived invalidation).
+---   - Import fetch: debounced per buffer, once per buffer scan.
 ---
 --- Notes:
 ---   - Lightweight static resolution, not a complete CSS cascade or
@@ -52,6 +53,7 @@
 ---   pattern -> string[]
 ---   resolve(parser, match, line, bufnr, row) -> mark|nil
 
+local require = require
 local api = vim.api
 local trim = vim.trim
 
@@ -59,19 +61,17 @@ local str_byte, str_sub, str_lower = string.byte, string.sub, string.lower
 local str_find, str_match = string.find, string.match
 
 local lifecycle = require("witch-colors.lifecycle")
+
 local util = require("witch-colors.parsers.shared")
-local file = require("witch-colors.util.file")
-local net = require("witch-colors.util.net")
-local debounce = require("witch-colors.util.debounce")
-
-local css_named = require("witch-colors.parsers.css-named")
 local BYTE = util.BYTE
-
+local lazy_require = util.lazy_require
 local is_alpha, skip_space = util.is_alpha, util.skip_space
+
 
 local rgb = require("witch-colors.parsers.rgb")
 local hsl = require("witch-colors.parsers.hsl")
 local hex = require("witch-colors.parsers.hex")
+local css_named = require("witch-colors.parsers.css-named")
 local color_parsers = {
     rgb = rgb,
     rgba = rgb,
@@ -89,6 +89,9 @@ local color_parsers = {
 local M = {}
 
 local PARSER_TAG = "witch-colors.parsers.var"
+
+-- Wait this long after the last edit before loading imported sources.
+local FETCH_DEBOUNCE_MS = 150
 
 local CSS_VAR_PATTERN = "[vV][aA][rR]%(%s*(%-%-[%w_-]+)%s*[,)]"
 local SASS_VAR_PATTERN = "(%$[%a_][%w_-]*)"
@@ -120,14 +123,27 @@ local UNRESOLVED = vim.NIL
 ---@field vars witch-colors.parsers.Var.VarMap
 ---@field imports string[]
 
--- Parsed source caches, invalidated by their respective file/net modules.
 ---@type table<string, witch-colors.parsers.Var.Scan>
-local file_cache = file.register_derived({})
+local file_cache = {}
 
 ---@type table<string, witch-colors.parsers.Var.Scan>
-local url_cache = net.register_derived({})
+local url_cache = {}
 
 local source_caches = { file_cache, url_cache }
+
+-- `on_load` runs once, right after the module is first required.
+--- @module "witch-colors.util.file"
+local file = lazy_require("witch-colors.util.file", function(m)
+    m.register_derived(file_cache)
+end)
+
+--- @module "witch-colors.util.net"
+local net = lazy_require("witch-colors.util.net", function(m)
+    m.register_derived(url_cache)
+end)
+
+--- @module "witch-colors.util.debounce"
+local debounce = lazy_require("witch-colors.util.debounce")
 
 local buffer_scan = util.create_buffer_scan()
 
@@ -142,7 +158,7 @@ local buffer_scan = util.create_buffer_scan()
 ---@param text string
 ---@param pos integer
 ---@return integer end_pos
-local function value_end(text, pos)
+local function find_value_end(text, pos)
     local len = #text
     local depth = 0
     local quote
@@ -187,10 +203,10 @@ end
 ---   #fff !important -> #fff
 ---   #fff !default   -> #fff
 ---@param value string
----@return string cleaned
-local function clean_value(value)
-    local cleaned = str_match(value, "^(.-)%s*![%a]+%s*$")
-    return trim(cleaned or value)
+---@return string stripped
+local function strip_value_flags(value)
+    local stripped = str_match(value, "^(.-)%s*![%a]+%s*$")
+    return trim(stripped or value)
 end
 
 ---Parse a declaration value as a color or a Sass variable reference.
@@ -205,7 +221,7 @@ end
 ---@param allow_sass_ref boolean
 ---@return witch-colors.Color|nil color
 ---@return string|nil sass_ref
-local function resolve_color_value(value, allow_sass_ref)
+local function parse_color_or_sass_ref(value, allow_sass_ref)
     if value == "" then
         return nil, nil
     end
@@ -251,7 +267,7 @@ end
 ---Check whether a byte belongs to a CSS custom property name.
 ---@param b integer|nil
 ---@return boolean
-local function is_var_name_byte(b)
+local function is_custom_property_name_byte(b)
     return b ~= nil and (
         (b >= BYTE.DIGIT_0 and b <= BYTE.DIGIT_9)
         or is_alpha(b)
@@ -264,7 +280,7 @@ end
 ---@param text string
 ---@param pos integer
 ---@return boolean
-local function is_var_function_at(text, pos)
+local function is_var_call_at(text, pos)
     if pos < 1 then
         return false
     end
@@ -277,7 +293,7 @@ local function is_var_function_at(text, pos)
         and d == BYTE.OPEN_ROUND
 end
 
----Read one CSS var() expression.
+---Parse one CSS var() expression.
 ---
 ---Supports nested parentheses, quoted strings and escaped characters
 ---inside fallback expressions.
@@ -297,8 +313,8 @@ end
 ---@return integer|nil close_pos
 ---@return integer|nil comma_pos
 ---@return integer|nil name_start
-local function read_css_var_call(text, start)
-    if not is_var_function_at(text, start) then
+local function parse_var_call(text, start)
+    if not is_var_call_at(text, start) then
         return nil, nil, nil, nil, nil
     end
 
@@ -314,7 +330,7 @@ local function read_css_var_call(text, start)
 
     pos = pos + 2
 
-    while is_var_name_byte(str_byte(text, pos)) do
+    while is_custom_property_name_byte(str_byte(text, pos)) do
         pos = pos + 1
     end
 
@@ -378,7 +394,7 @@ local function read_css_var_call(text, start)
     return name, trim(str_sub(text, fallback_start)), nil, comma_pos, name_start
 end
 
----Read the fallback corresponding to a parser match.
+---Read the fallback of the var() call that corresponds to a parser match.
 ---
 ---Normally col_start identifies the beginning of var().
 ---The captured-name position is also checked to accommodate matchers
@@ -389,7 +405,7 @@ end
 ---@return string|nil fallback
 ---@return integer|nil close_pos
 ---@return integer|nil comma_pos
-local function read_css_var_fallback(line, match, expected_name)
+local function read_fallback_for_match(line, match, expected_name)
     if type(line) ~= "string" or type(match.col_start) ~= "number" then
         return nil, nil, nil
     end
@@ -399,7 +415,7 @@ local function read_css_var_fallback(line, match, expected_name)
     -- Fast path: match starts at var().
     for offset = 0, 1 do
         local name, fallback, close_pos, comma_pos =
-            read_css_var_call(line, col_start + offset)
+            parse_var_call(line, col_start + offset)
 
         if name == expected_name then
             return fallback, close_pos, comma_pos
@@ -418,7 +434,7 @@ local function read_css_var_fallback(line, match, expected_name)
         end
 
         local name, fallback, close_pos, comma_pos, name_start =
-            read_css_var_call(line, start)
+            parse_var_call(line, start)
 
         if name == expected_name
             and (name_start == col_start or name_start == col_start + 1)
@@ -434,7 +450,7 @@ end
 -- Import scanning
 -- -----------------------------------------------------------------------------
 
----Read one supported import target at pos.
+---Read one supported import path at pos.
 ---
 ---Patterns are applied to the remaining substring because Lua's `^`
 ---anchors to the beginning of the complete subject, not the init position.
@@ -442,7 +458,7 @@ end
 ---@param pos integer
 ---@return string|nil path
 ---@return integer|nil next_pos
-local function read_import_target(text, pos)
+local function read_import_path(text, pos)
     local remaining = str_sub(text, pos)
 
     for i = 1, #IMPORT_TARGETS do
@@ -456,10 +472,11 @@ local function read_import_target(text, pos)
     return nil, nil
 end
 
+---Check whether a byte position lies inside a block or line comment.
 ---@param text string
 ---@param pos integer
 ---@return boolean
-local function is_commented(text, pos)
+local function is_in_comment(text, pos)
     -- Block comment: /* ... */
     local from = 1
     while true do
@@ -484,7 +501,7 @@ local function is_commented(text, pos)
     return false
 end
 
----Collect import targets in source order.
+---Collect import paths in source order.
 ---
 ---Handles:
 ---   @import "a", "b";
@@ -501,7 +518,7 @@ end
 ---@param imports string[] Output list (append import paths in source order)
 ---@param pos? integer Start position (defaults to 1)
 ---@return nil
-local function scan_imports(text, imports, pos)
+local function collect_imports(text, imports, pos)
     pos = pos or 1
 
     while true do
@@ -515,8 +532,8 @@ local function scan_imports(text, imports, pos)
         local at_pos = after - #keyword - 1
         pos = after
 
-        if IMPORT_KEYWORDS[str_lower(keyword)] and not is_commented(text, at_pos) then
-            local path, next_pos = read_import_target(text, after)
+        if IMPORT_KEYWORDS[str_lower(keyword)] and not is_in_comment(text, at_pos) then
+            local path, next_pos = read_import_path(text, after)
 
             while path do
                 imports[#imports + 1] = path
@@ -531,7 +548,7 @@ local function scan_imports(text, imports, pos)
                     break
                 end
 
-                path, next_pos = read_import_target(text, next_pos + comma - 1)
+                path, next_pos = read_import_path(text, next_pos + comma - 1)
             end
         end
     end
@@ -541,7 +558,7 @@ end
 -- Source scanning
 -- -----------------------------------------------------------------------------
 
----Scan source text for variable declarations and import targets.
+---Scan source text for variable declarations and import paths.
 ---
 ---Only declarations beginning with `--` or `$` are stored.
 ---Original prefixes are preserved.
@@ -555,7 +572,7 @@ end
 ---@param vars witch-colors.parsers.Var.VarMap
 ---@param imports string[]
 ---@return nil
-local function scan_text(text, vars, imports)
+local function scan_declarations_and_imports(text, vars, imports)
     -- Leading newline allows declarations at the start of the source.
     text = "\n" .. text
 
@@ -569,15 +586,15 @@ local function scan_text(text, vars, imports)
         end
 
         -- Always skip the value, including ignored declarations.
-        pos = value_end(text, value_start)
+        pos = find_value_end(text, value_start)
 
         if vars[name] == nil
             and (str_find(name, "^%-%-.") or str_find(name, "^%$[%a_]"))
         then
             local is_sass = str_byte(name, 1) == BYTE.DOLLAR
 
-            local color, ref = resolve_color_value(
-                clean_value(str_sub(text, value_start, pos - 1)),
+            local color, ref = parse_color_or_sass_ref(
+                strip_value_flags(str_sub(text, value_start, pos - 1)),
                 is_sass
             )
 
@@ -587,11 +604,11 @@ local function scan_text(text, vars, imports)
 
     local at = str_find(text, "@", 1, true)
     if at then
-        scan_imports(text, imports, at)
+        collect_imports(text, imports, at)
     end
 end
 
----Parse source text into variable declarations and import targets.
+---Parse source text into variable declarations and import paths.
 ---@param source string|string[]
 ---@return witch-colors.parsers.Var.VarMap vars
 ---@return string[] imports
@@ -602,7 +619,7 @@ local function parse_source(source)
         source = table.concat(source, "\n")
     end
 
-    scan_text(source, vars, imports)
+    scan_declarations_and_imports(source, vars, imports)
 
     return vars, imports
 end
@@ -626,7 +643,7 @@ end
 -- Import resolution
 -- -----------------------------------------------------------------------------
 
----Resolve an import relative to a local directory or remote URL.
+---Resolve an import path to a local file path or remote URL.
 ---
 ---Supports:
 ---   - Absolute HTTP(S) URLs.
@@ -636,10 +653,10 @@ end
 ---
 ---Data URLs are ignored.
 ---@param raw string
----@param base string|nil
+---@param base string|nil Directory or URL the import is relative to.
 ---@return string|nil target
 ---@return boolean is_url
-local function resolve_import(raw, base)
+local function resolve_import_target(raw, base)
     if raw == "" or str_match(raw, "^data:") then
         return nil, false
     end
@@ -691,17 +708,18 @@ local function resolve_import(raw, base)
     return vim.fs.normalize(base .. "/" .. raw), false
 end
 
----Schedule asynchronous loading of imports and their nested dependencies.
+---Load imports and their nested dependencies asynchronously.
 ---
 ---The seen table prevents repeated traversal and import cycles.
 ---Cached sources are also traversed so their nested imports are not skipped.
+---@param bufnr integer Buffer to re-render when a source finishes loading.
 ---@param imports string[]
 ---@param base string|nil
 ---@param seen table<string, boolean>
 ---@return nil
-local function prefetch_imports(bufnr, imports, base, seen)
+local function fetch_import_tree(bufnr, imports, base, seen)
     for i = 1, #imports do
-        local target, is_url = resolve_import(imports[i], base)
+        local target, is_url = resolve_import_target(imports[i], base)
 
         if target and not seen[target] then
             seen[target] = true
@@ -713,7 +731,7 @@ local function prefetch_imports(bufnr, imports, base, seen)
             if cached then
                 -- A cached source may still have imports that have not
                 -- been traversed in the current dependency traversal.
-                prefetch_imports(bufnr, cached.imports, nested_base, seen)
+                fetch_import_tree(bufnr, cached.imports, nested_base, seen)
             elseif is_url then
                 net.read_async(target, function(body)
                     if type(body) ~= "string" then
@@ -735,7 +753,7 @@ local function prefetch_imports(bufnr, imports, base, seen)
                         lifecycle.invalidate(bufnr)
                     end
 
-                    prefetch_imports(bufnr, entry.imports, target, seen)
+                    fetch_import_tree(bufnr, entry.imports, target, seen)
                 end, { single = PARSER_TAG })
             else
                 file.read_async(target, function(err, text)
@@ -757,7 +775,7 @@ local function prefetch_imports(bufnr, imports, base, seen)
                         lifecycle.invalidate(bufnr)
                     end
 
-                    prefetch_imports(bufnr, entry.imports, vim.fs.dirname(target), seen)
+                    fetch_import_tree(bufnr, entry.imports, vim.fs.dirname(target), seen)
                 end, { single = PARSER_TAG })
             end
         end
@@ -765,10 +783,48 @@ local function prefetch_imports(bufnr, imports, base, seen)
 end
 
 -- -----------------------------------------------------------------------------
+-- Import fetch scheduling
+-- -----------------------------------------------------------------------------
+
+---Debounced per buffer: runs once, with the latest scan, after edits settle.
+---Pending work is cancelled automatically when the buffer is wiped.
+---@type fun(bufnr: integer, scan: witch-colors.parsers.Var.Scan)
+local fetch_imports_for_buffer = debounce.keyed(function(bufnr, scan)
+    if not api.nvim_buf_is_valid(bufnr) then
+        return
+    end
+
+    local name = api.nvim_buf_get_name(bufnr)
+    local base = name ~= "" and vim.fs.dirname(name) or nil
+    local seen = name ~= "" and { [name] = true } or {}
+
+    fetch_import_tree(bufnr, scan.imports, base, seen)
+end, FETCH_DEBOUNCE_MS, { buffer = true })
+
+-- Scans that already requested an import fetch. Weak keys: freed with the scan.
+---@type table<witch-colors.parsers.Var.Scan, true>
+local imports_fetch_requested = setmetatable({}, { __mode = "k" })
+
+---Request an import fetch, at most once per buffer scan.
+---
+---Many matches in one render share the same scan, so only the first call
+---schedules work.
+---@param bufnr integer
+---@param scan witch-colors.parsers.Var.Scan
+local function request_imports_fetch(bufnr, scan)
+    if imports_fetch_requested[scan] or next(scan.imports) == nil then
+        return
+    end
+
+    imports_fetch_requested[scan] = true
+    fetch_imports_for_buffer(bufnr, scan)
+end
+
+-- -----------------------------------------------------------------------------
 -- Variable resolution
 -- -----------------------------------------------------------------------------
 
----Resolve a variable declaration and follow direct Sass references.
+---Look up a variable and follow direct Sass references.
 ---
 ---Lookup order:
 ---   1. Current buffer.
@@ -784,21 +840,12 @@ end
 ---@param var_name string
 ---@return witch-colors.Color|nil color
 ---@return boolean found
-local function resolve_var_declaration(bufnr, var_name)
+local function lookup_variable(bufnr, var_name)
     local scan = buffer_scan(bufnr, build_buffer_scan)
     local vars = scan.vars
 
-    local name = api.nvim_buf_get_name(bufnr)
-    local base = name ~= "" and vim.fs.dirname(name) or nil
-
-    -- Start asynchronous loading of imports declared in this buffer.
-    local import_seen = {}
-
-    if name ~= "" then
-        import_seen[name] = true
-    end
-
-    prefetch_imports(bufnr, scan.imports, base, import_seen)
+    -- Load imported sources in the background (debounced, once per scan).
+    request_imports_fetch(bufnr, scan)
 
     local seen
     local found = false
@@ -852,7 +899,7 @@ local function resolve_var_declaration(bufnr, var_name)
     end
 end
 
----Resolve a CSS fallback expression.
+---Resolve a CSS fallback expression to a color.
 ---
 ---Supports:
 ---   - Named and hex colors.
@@ -866,7 +913,7 @@ end
 ---@param bufnr integer
 ---@param depth integer
 ---@return witch-colors.Color|nil color
-local function resolve_fallback(value, bufnr, depth)
+local function resolve_fallback_color(value, bufnr, depth)
     if depth >= 16 then
         return nil
     end
@@ -878,7 +925,7 @@ local function resolve_fallback(value, bufnr, depth)
     end
 
     -- Nested CSS var() expression.
-    local name, fallback, close_pos = read_css_var_call(value, 1)
+    local name, fallback, close_pos = parse_var_call(value, 1)
 
     if name then
         -- Reject trailing tokens after a complete var() expression.
@@ -886,7 +933,7 @@ local function resolve_fallback(value, bufnr, depth)
             return nil
         end
 
-        local color, found = resolve_var_declaration(bufnr, name)
+        local color, found = lookup_variable(bufnr, name)
 
         -- An existing declaration takes precedence, even if unsupported.
         if found then
@@ -894,14 +941,14 @@ local function resolve_fallback(value, bufnr, depth)
         end
 
         if fallback ~= nil then
-            return resolve_fallback(fallback, bufnr, depth + 1)
+            return resolve_fallback_color(fallback, bufnr, depth + 1)
         end
 
         return nil
     end
 
     -- Direct color, Sass reference or interpolation.
-    local color, ref = resolve_color_value(value, true)
+    local color, ref = parse_color_or_sass_ref(value, true)
 
     if color then
         return color
@@ -909,7 +956,7 @@ local function resolve_fallback(value, bufnr, depth)
 
     if ref then
         -- Return only the color, not the found status.
-        local resolved = resolve_var_declaration(bufnr, ref)
+        local resolved = lookup_variable(bufnr, ref)
         return resolved
     end
 
@@ -925,12 +972,6 @@ M.pattern = {
     SASS_VAR_PATTERN,
 }
 
----Resolve a matched CSS or Sass variable usage into a color mark.
----@param _ witch-colors.Parser parser
----@param match table parser match
----@param line string source line
----@param bufnr integer buffer number
----@return table|nil mark
 function M.resolve(_, match, line, bufnr)
     local var_name = match.captures[1]
     if type(var_name) ~= "string" then
@@ -943,14 +984,14 @@ function M.resolve(_, match, line, bufnr)
     if str_byte(var_name, 1) == BYTE.HYPHEN then
         -- CSS custom property: read its optional fallback.
         local fallback, close_pos, comma_pos =
-            read_css_var_fallback(line, match, var_name)
+            read_fallback_for_match(line, match, var_name)
 
         local found
-        color, found = resolve_var_declaration(bufnr, var_name)
+        color, found = lookup_variable(bufnr, var_name)
 
         -- Only a missing declaration triggers fallback resolution.
         if not found and fallback ~= nil then
-            color = resolve_fallback(fallback, bufnr, 0)
+            color = resolve_fallback_color(fallback, bufnr, 0)
         end
 
         -- Extend the matched range through the fallback's closing parenthesis.
@@ -959,7 +1000,7 @@ function M.resolve(_, match, line, bufnr)
         end
     else
         -- Sass variable usage has no CSS fallback semantics.
-        color = resolve_var_declaration(bufnr, var_name)
+        color = lookup_variable(bufnr, var_name)
     end
 
     if not color then

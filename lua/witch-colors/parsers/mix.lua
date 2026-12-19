@@ -24,7 +24,10 @@ local type = type
 local trim = vim.trim
 
 local shared = require("witch-colors.parsers.shared")
-local rgb_conv = require("witch-colors.util.convert.rgb")
+
+--- @module "witch-colors.util.convert.rgb"
+local rgb_converter = shared.lazy_require("witch-colors.util.convert.rgb")
+
 local hex = require("witch-colors.parsers.hex")
 local named = require("witch-colors.parsers.css-named")
 local rgb = require("witch-colors.parsers.rgb")
@@ -95,9 +98,9 @@ local function parse_color_rgba(value)
 	local t = type(color)
 	local rgba
 	if t == "number" then
-		rgba = rgb_conv.marked_to_rgba(color, RGBA_OUT)
+		rgba = rgb_converter.marked_to_rgba(color, RGBA_OUT)
 	elseif t == "string" then
-		rgba = rgb_conv.hex_to_rgba(color, RGBA_OUT)
+		rgba = rgb_converter.hex_to_rgba(color, RGBA_OUT)
 	end
 
 	if rgba then
@@ -139,7 +142,7 @@ function M.parse_color(value)
 	local p = weight / 100
 	local q = 1 - p
 
-	return rgb_conv.rgba_to_marked(
+	return rgb_converter.rgba_to_marked(
 		floor(r1 * p + r2 * q + 0.5),
 		floor(g1 * p + g2 * q + 0.5),
 		floor(b1 * p + b2 * q + 0.5),

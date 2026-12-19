@@ -9,11 +9,14 @@
 ---   parse(parser, line) -> marks|nil
 ---   parse_color(value) -> color|nil
 
-local bor = require("bit").bor
+local bor = (bit or require("bit")).bor
 local str_byte = string.byte
 local str_lower = string.lower
 local str_sub = string.sub
-local PALETTE = require("witch-colors.palette.css")
+local shared = require("witch-colors.parsers.shared")
+
+--- @module "witch-colors.palette.css"
+local PALETTE = shared.lazy_require("witch-colors.palette.css")
 
 ---@class witch-colors.parsers.CssNamed : witch-colors.Parser
 local M = {}

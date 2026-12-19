@@ -11,7 +11,9 @@
 
 local str_match = string.match
 local shared = require("witch-colors.parsers.shared")
-local hsluv_to_marked = require("witch-colors.util.convert.hsluv").hsluv_to_marked
+
+--- @module "witch-colors.util.convert.hsluv"
+local hsluv_converter = shared.lazy_require("witch-colors.util.convert.hsluv")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
@@ -40,7 +42,7 @@ function M.parse_color(value)
 	local alpha, ok = parse_alpha(t4)
 	if not ok then return nil end
 
-	return hsluv_to_marked(h, s, l, alpha)
+	return hsluv_converter.hsluv_to_marked(h, s, l, alpha)
 end
 
 ---Resolve a match.

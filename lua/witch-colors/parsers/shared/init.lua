@@ -8,9 +8,57 @@
 --- - `match_modern_color_parts()` / `match_legacy_color_parts()`: extract
 ---   3 channel tokens + an optional alpha token from a color-function body
 
+local require, setmetatable = require, setmetatable
 local str_match = string.match
 
 local M = {}
+
+-- ============================================================================
+-- Lazy loading
+-- ============================================================================
+
+---Load module on first use, run `on_load` once, then switch proxy to loaded state.
+local function load(proxy)
+	local mt = getmetatable(proxy)
+	local mod = require(mt.name)
+
+	if mt.on_load then
+		mt.on_load(mod)
+	end
+
+	mt.mod = mod
+	mt.__index = mod
+	mt.__call = function(_, ...)
+		return mod(...)
+	end
+	mt.on_load = nil
+
+	return mod
+end
+
+---Proxy `__index` before load.
+local function index_unloaded(proxy, key)
+	return load(proxy)[key]
+end
+
+---Proxy `__call` before load.
+local function call_unloaded(proxy, ...)
+	return load(proxy)(...)
+end
+
+---Create a lazy proxy for `name`.
+---@generic T
+---@param name string
+---@param on_load? fun(mod: T)
+---@return T
+function M.lazy_require(name, on_load)
+	return setmetatable({}, {
+		name = name,
+		on_load = on_load,
+		__index = index_unloaded,
+		__call = call_unloaded,
+	})
+end
 
 -- ============================================================================
 -- Constants
@@ -234,5 +282,6 @@ end
 function M.match_legacy_color_parts(body)
 	return match_channel_tokens(body, LEGACY_COMPONENTS, LEGACY_ALPHA)
 end
+
 
 return M

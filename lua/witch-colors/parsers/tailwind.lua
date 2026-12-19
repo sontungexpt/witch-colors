@@ -21,8 +21,12 @@ local tbl_type = type
 local tbl_pairs = pairs
 
 local lifecycle = require("witch-colors.lifecycle")
-local file = require("witch-colors.util.file")
-local PALETTE = require("witch-colors.palette.tailwind")
+
+local shared = require("witch-colors.parsers.shared")
+local lazy_require = shared.lazy_require
+
+--- @module "witch-colors.palette.tailwind"
+local PALETTE = lazy_require("witch-colors.palette.tailwind")
 
 ---@class witch-colors.parsers.Tailwind : witch-colors.Parser
 local M = {}
@@ -70,9 +74,17 @@ local ROOT_MARKERS = {
     "postcss.config.ts",
 }
 
-
 ---@type table<string, table<string, string>>
-local config_palette_cache = file.register_derived({})
+local config_palette_cache = {}
+
+-- `on_load` runs once, right after the module is first required.
+--- @module "witch-colors.util.file"
+local file = lazy_require("witch-colors.util.file", function(m)
+    m.register_derived(config_palette_cache)
+end)
+
+--- @module "witch-colors.util.debounce"
+local debounce = lazy_require("witch-colors.util.debounce")
 
 ---@type table<integer, { dir: string, path: string|false }>
 local buffer_config_cache = {}
@@ -190,6 +202,27 @@ local function parse_config_colors(content)
     return normalize_palette(config)
 end
 
+local refresh_config = debounce.keyed(function(bufnr)
+    if not api.nvim_buf_is_valid(bufnr) then return end
+
+    local path = get_config_path(bufnr)
+    if not path then return end
+
+    file.read_async(path, function(err, content)
+        if err or tbl_type(content) ~= "string" then
+            return
+        end
+
+        -- util.file invalidates derived cache on content/identity change.
+        if config_palette_cache[path] ~= nil then
+            return
+        end
+
+        config_palette_cache[path] = parse_config_colors(content) or {}
+        lifecycle.invalidate(bufnr)
+    end, { single = PARSER_TAG })
+end, 150, { buffer = true })
+
 ---Get the parsed custom palette associated with a buffer.
 ---@param bufnr integer
 ---@return table<string, string>|nil
@@ -199,19 +232,7 @@ local function get_config_palette(bufnr)
         return nil
     end
 
-    local cached = config_palette_cache[path]
-    if cached ~= nil then
-        return cached
-    end
-
-    file.read_async(path, function(err, content)
-        if err or tbl_type(content) ~= "string" then return end
-        if config_palette_cache[path] ~= nil then return end
-        config_palette_cache[path] = parse_config_colors(content) or {}
-        lifecycle.invalidate(bufnr)
-    end, { single = PARSER_TAG })
-
-    -- read_async may invoke the callback immediately on a cache hit.
+    refresh_config(bufnr)
     return config_palette_cache[path]
 end
 
@@ -231,12 +252,7 @@ function M.resolve(_, match, _, bufnr)
     end
 
     local palette = get_config_palette(bufnr)
-    local color = palette and palette[key]
-
-    if not color then
-        local builtin = PALETTE[prefix]
-        color = builtin and builtin[key]
-    end
+    local color = (palette and palette[key]) or PALETTE[key]
 
     if not color then
         return nil

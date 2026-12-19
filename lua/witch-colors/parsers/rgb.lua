@@ -18,8 +18,9 @@
 local str_find = string.find
 local str_match = string.match
 
-local rgb_conv = require("witch-colors.util.convert.rgb")
 local shared = require("witch-colors.parsers.shared")
+--- @module "witch-colors.util.convert.rgb"
+local rgb_converter = shared.lazy_require("witch-colors.util.convert.rgb")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local match_legacy_color_parts = shared.match_legacy_color_parts
@@ -54,12 +55,12 @@ function M.parse_color(value)
 	if b_pct then b = b * 255 / 100 end
 
 	if not t4 then
-		return rgb_conv.rgb_to_marked(r, g, b)
+		return rgb_converter.rgb_to_marked(r, g, b)
 	end
 
 	local a, ok = parse_alpha(t4) -- 0..1
 	if not ok then return nil end
-	return rgb_conv.rgba_to_marked(r, g, b, a * 255)
+	return rgb_converter.rgba_to_marked(r, g, b, a * 255)
 end
 
 ---Resolve an RGB/RGBA match.

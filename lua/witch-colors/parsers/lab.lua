@@ -11,7 +11,9 @@
 
 local str_match = string.match
 local shared = require("witch-colors.parsers.shared")
-local lab_to_marked = require("witch-colors.util.convert.lab").lab_to_marked
+
+--- @module "witch-colors.util.convert.lab"
+local lab_converter = shared.lazy_require("witch-colors.util.convert.lab")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
@@ -42,7 +44,7 @@ function M.parse_color(value)
 
 	local aa = a_pct and (a * 125 / 100) or a
 	local bb = b_pct and (b * 125 / 100) or b
-	return lab_to_marked(L, aa, bb, alpha)
+	return lab_converter.lab_to_marked(L, aa, bb, alpha)
 end
 
 ---Resolve a match.

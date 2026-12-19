@@ -11,7 +11,8 @@
 
 local str_match = string.match
 local shared = require("witch-colors.parsers.shared")
-local oklch_to_marked = require("witch-colors.util.convert.oklab").oklch_to_marked
+--- @module "witch-colors.util.convert.oklab"
+local oklch_converter = shared.lazy_require("witch-colors.util.convert.oklab")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
@@ -44,7 +45,7 @@ function M.parse_color(value)
 	if l > 1 then l = l / 100 end
 	local c = C_pct and (C * 0.4 / 100) or C
 
-	return oklch_to_marked(l, c, H, alpha)
+	return oklch_converter.oklch_to_marked(l, c, H, alpha)
 end
 
 ---Resolve a match.
