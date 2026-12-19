@@ -563,4 +563,4 @@ Inspired by [nvim-highlight-colors](https://github.com/brenoprata10/nvim-highlig
 
 ## License
 
-MIT
+[Apache-2.0](./LICENSE)
