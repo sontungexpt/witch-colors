@@ -74,6 +74,8 @@ local config = {
         side = "left",
     },
 
+    -- Default boolean highlight attrs applied to color marks (mark values win).
+    -- e.g. { underline = true, bold = true }
     hl_bool_attrs = {},
 
     extmark_priority = 150,
