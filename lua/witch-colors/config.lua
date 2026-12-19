@@ -74,6 +74,8 @@ local config = {
         side = "left",
     },
 
+    hl_bool_attrs = {},
+
     extmark_priority = 150,
 
     excluded = {

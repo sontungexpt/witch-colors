@@ -324,7 +324,16 @@ local function normalize_mark(mark, source, row)
             mark.bg = nil
             mark.swatch = nil
         end
-        return mark --[[@as witch-colors.scanner.ResolvedMark]]
+    end
+
+    local hl_bool_attrs = config.hl_bool_attrs
+    if next(hl_bool_attrs) ~= nil then
+        local is_valid_hl_attr = require("witch-colors.renderer").is_valid_bool_hl_attr
+        for k, v in pairs(hl_bool_attrs) do
+            if is_valid_hl_attr(k) then
+                mark[k] = mark[k] or v
+            end
+        end
     end
 
     -- The parser defines its own so keep it as is. The style in the config is doesn't matter.

@@ -69,11 +69,27 @@ local HL_ATTR_BITS = {
     blink = 17,
     altfont = 18,
 }
-
 local HL_MAX_COLOR_BIT = 2
 local HL_MAX_NON_BOOL_BIT = 3
-
 local HL_FG_MASK = lshift(1, 0)
+
+--- Returns whether the given value is a valid highlight attribute value.
+--- @param att string a highlight attribute
+--- @return boolean whether the attribute is a valid highlight attribute
+M.is_valid_hl_attr = function(att)
+    return HL_ATTR_BITS[att] ~= nil
+end
+
+--- Returns whether the given value is a valid boolean highlight attribute value.
+--- @param att string a highlight attribute
+--- @return boolean whether the attribute is a valid boolean highlight attribute
+M.is_valid_bool_hl_attr = function(att)
+    local b = HL_ATTR_BITS[att]
+    return b and b > HL_MAX_NON_BOOL_BIT
+end
+
+
+
 
 --- @type witch-colors.RenderScope
 local DEFAULT_SCOPE = "changed"

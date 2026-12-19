@@ -1,11 +1,3 @@
-# witch-colors
-
-Highlight color values in Neovim as you edit. Put your cursor on a line with a color and `witch-colors` shows the actual color inline.
-
-It supports common formats like hex, `rgb()` / `hsl()`, CSS named colors, Tailwind classes, CSS variables, Sass/Less `mix()`, xcolor (LaTeX) mixes, ANSI/SGR codes, and optional LSP document colors.
-
-`witch-colors` is a newer plugin with a focused goal: **simple defaults, modern Neovim API, good performance, and enough power to customize when you need it**.
-
 ## Preview
 
 | | |
@@ -89,6 +81,10 @@ require("witch-colors").setup({
     text = "■",
     side = "left", -- "left" | "right"
   },
+
+  -- Default boolean highlight attrs applied to color marks (mark values win).
+  -- e.g. { underline = true, bold = true }
+  hl_bool_attrs = {},
 
   extmark_priority = 150,
 
@@ -222,6 +218,74 @@ require("witch-colors").setup({
 
 > **Updating config:** include only the keys you want to change. Nested tables are merged; lists are replaced, not appended.
 
+## Built-in parsers
+
+**Filetype groups used by defaults**
+- **CSS-like:** `css`, `scss`, `sass`, `less`, `stylus`, `html`, `vue`, `svelte`, `astro`, `php`
+- **+ Script:** CSS-like + `javascript`, `javascriptreact`, `typescript`, `typescriptreact`, `mdx`
+
+| Parser | Matches | Default `enabled` | Notes |
+| --- | --- | --- | --- |
+| `hex` | `#RGB`/`#RGBA` (short, opt-in), `#RRGGBB`/`#RRGGBBAA`, `0xRRGGBB` | `true` | Set `config.short = true` for `#RGB/#RGBA` |
+| `rgb` | `rgb()` / `rgba()` | CSS-like + Script | Comma/space syntax, `%` alpha |
+| `hsl` | `hsl()` / `hsla()` | CSS-like + Script | Supports modern syntax |
+| `hsl_bare` | `--name: 210 50% 40% / .5;` | CSS-like filetypes | Bare HSL in custom property values |
+| `hwb` | `hwb()` | CSS-like + Script |  |
+| `lab` | `lab()` | CSS-like + Script |  |
+| `lch` | `lch()` | CSS-like + Script |  |
+| `oklab` | `oklab()` | CSS-like + Script |  |
+| `oklch` | `oklch()` | CSS-like + Script |  |
+| `hsluv` | `hsluv()` | CSS-like + Script |  |
+| `css_named` | `red`, `rebeccapurple`, ... | CSS-like filetypes | Case-insensitive |
+| `xcolor` | `red!50`, `blue!20!black` | `tex`, `plaintex`, `latex`, `bib` | LaTeX xcolor mix syntax |
+| `mix` | `mix(#fff, #000, 50%)` | `scss`, `sass`, `less`, `stylus` | Sass/Less/Stylus color blend |
+| `var` | `var(--name)`, `$name` | CSS-like + Script | Resolves `--var`/`$sass` refs (fallbacks, nested `var()`, interpolation); async cached local/HTTP `@import`/`@use`/`@forward` |
+| `sgr` | ANSI/SGR escape codes | `log`, `text`, `conf`, `config`, `sh`, `bash`, `zsh`, `fish` | Foreground/background/underline colors |
+| `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.json` colors (async, cached) |
+
+## Built-in providers
+
+| Provider | Source | Default `enabled` | Notes |
+| --- | --- | --- | --- |
+| `lsp` | LSP `textDocument/documentColor` | `false` | Enable with `providers.lsp.enabled = true`; async, visible-range requests, cached |
+## Completion integration
+
+### blink.cmp
+
+```lua
+require("blink.cmp").setup({
+  completion = {
+    menu = {
+      draw = {
+        components = {
+          kind_icon = require("witch-colors").blink_kind_icon(),
+        },
+      },
+    },
+  },
+})
+```
+
+### nvim-cmp
+
+```lua
+require("cmp").setup({
+  formatting = {
+    format = require("witch-colors").cmp_format,
+  },
+})
+```
+
+## Lua API
+
+```lua
+require("witch-colors").setup(opts?)   -- start / configure
+require("witch-colors").enable()       -- enable highlighting
+require("witch-colors").disable()      -- disable highlighting
+require("witch-colors").refresh()      -- refresh current window
+require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- mark buffer/range dirty
+```
+
 ## Common recipes
 
 ### Change a swatch
@@ -287,7 +351,7 @@ require("witch-colors").setup({
 })
 ```
 
-## Parser or provider?
+## Extend (custom parser/provider)
 
 - Use a **parser** when the color is written in the buffer text (hex/rgb/tokens/classes/variables/etc.).
 - Use a **provider** when colors come from an external source that returns positioned color ranges/items (LSP `documentColor`, CLI/tool output, generated data).
@@ -297,142 +361,154 @@ require("witch-colors").setup({
 - When marks overlap, resolution compares all collected marks together (lower `priority` wins, then longer range, then leftmost).
 - Default priority is `math.huge` for both parsers and providers, so by default they are treated equally. Only set `priority` when you really need to control which source wins an overlap.
 
-**Async note (important):**
-- `provide()` / parser `resolve()` / `parse()` are called during rendering and should return quickly (usually from cache).
-- Both **parsers and providers** can support async work: fetch/read in background, cache the result, then call `require("witch-colors").invalidate(bufnr)` (buffer) or `require("witch-colors").invalidate(bufnr, first_row, last_row)` (specific range) to refresh. Visible rows are rendered automatically.
-- Use a provider when the source already gives color *ranges*. Use a parser when you need to *detect/parse text* in lines.
 
-## Built-in parsers
+### Shared fields (parser & provider)
 
-**Filetype groups used by defaults**
-- **CSS-like:** `css`, `scss`, `sass`, `less`, `stylus`, `html`, `vue`, `svelte`, `astro`, `php`
-- **+ Script:** CSS-like + `javascript`, `javascriptreact`, `typescript`, `typescriptreact`, `mdx`
-
-| Parser | Matches | Default `enabled` | Notes |
+| Field | Parser | Provider | Notes |
 | --- | --- | --- | --- |
-| `hex` | `#RGB`/`#RGBA` (short, opt-in), `#RRGGBB`/`#RRGGBBAA`, `0xRRGGBB` | `true` | Set `config.short = true` for `#RGB/#RGBA` |
-| `rgb` | `rgb()` / `rgba()` | CSS-like + Script | Comma/space syntax, `%` alpha |
-| `hsl` | `hsl()` / `hsla()` | CSS-like + Script | Supports modern syntax |
-| `hsl_bare` | `--name: 210 50% 40% / .5;` | CSS-like filetypes | Bare HSL in custom property values |
-| `hwb` | `hwb()` | CSS-like + Script |  |
-| `lab` | `lab()` | CSS-like + Script |  |
-| `lch` | `lch()` | CSS-like + Script |  |
-| `oklab` | `oklab()` | CSS-like + Script |  |
-| `oklch` | `oklch()` | CSS-like + Script |  |
-| `hsluv` | `hsluv()` | CSS-like + Script |  |
-| `css_named` | `red`, `rebeccapurple`, ... | CSS-like filetypes | Case-insensitive |
-| `xcolor` | `red!50`, `blue!20!black` | `tex`, `plaintex`, `latex`, `bib` | LaTeX xcolor mix syntax |
-| `mix` | `mix(#fff, #000, 50%)` | `scss`, `sass`, `less`, `stylus` | Sass/Less/Stylus color blend |
-| `var` | `var(--name)`, `$name` | CSS-like + Script | Resolves `--var`/`$sass` refs (fallbacks, nested `var()`, interpolation); async cached local/HTTP `@import`/`@use`/`@forward` |
-| `sgr` | ANSI/SGR escape codes | `log`, `text`, `conf`, `config`, `sh`, `bash`, `zsh`, `fish` | Foreground/background/underline colors |
-| `tailwind` | `bg-red-500`, `text-sky-300`, ... | CSS-like + Script | Merges project `tailwind.config.json` colors (async, cached) |
+| `path` | ✅ | ✅ | Lazy-load module. |
+| `enabled` | ✅ | ✅ | `true` / filetype list/map / function. |
+| `priority` | ✅ | ✅ | Shared overlap priority (lower wins). |
+| `extmark_priority` | ✅ | ✅ | Extmark priority. |
+| `render_scope` | ✅ | ✅ | `"changed"` / `"viewport"`. |
+| `config` | ✅ | ✅ | Source-specific options. |
+| `parse` / `pattern` / `resolve` | ✅ | ❌ | Parser-only: detect/parse text. |
+| `attach` / `detach` / `provide` | ❌ | ✅ | Provider-only: lifecycle/data source. |
 
-## Custom parsers
+**Async rule:** `parse`/`resolve`/`provide` run during render and must be fast. Do I/O async, cache results, then call `require("witch-colors").invalidate(bufnr)` (or `bufnr, first_row, last_row`).
 
-A parser is a plain Lua table. Add it under a key in `parsers`.
 
-Parsers run on buffer text (sync path). If a parser needs file/network/CLI data, do that work asynchronously in the background, cache it, and call `require("witch-colors").invalidate(bufnr)` when ready.
+
+### Custom parser
+
+A parser is a plain Lua table registered under `parsers.<name>`.
+
+- **Sync only during render:** `parse()` / `resolve()` should be fast (usually cache lookup).
+- **Async work:** fetch/read in background, cache result, then call `require("witch-colors").invalidate(bufnr)`.
+
+### Quick start
 
 ```lua
 require("witch-colors").setup({
   parsers = {
     my_brand = {
-      enabled = true, -- true | filetype list/map | function(bufnr, filetype)
-      pattern = "brand%-blue",
+      enabled = { "lua", "css" }, -- true | filetype list/map | fun(bufnr, ft): boolean
+      pattern = "brand%-blue",    -- Lua pattern(s)
       resolve = function(_, match)
-        return {
-          color = "#0055FF",
-          col_start = match.col_start,
-          col_end = match.col_end,
-        }
+        return { color = "#0055FF", col_start = match.col_start, col_end = match.col_end }
       end,
     },
   },
 })
 ```
 
-You can define it inline, or keep it in a module and point `path` at it (loaded lazily when needed).
+### `pattern` + `resolve` or `parse`
 
-### Choosing `pattern` + `resolve` vs `parse`
-
-| Approach | Best for | How it works |
+| Use | When | Return |
 | --- | --- | --- |
-| **`pattern` + `resolve`** | Simple text matches (tokens, keywords, one color per match) | `witch-colors` finds Lua pattern matches in the line. `resolve()` returns a color mark for a match. |
-| **`parse`** | Custom scanning, multiple matches with shared state, or non-pattern logic | You get the whole line and return marks yourself. |
+| `pattern` + `resolve` | Simple token/keyword matches | one mark or `nil` |
+| `parse` | Custom scan/state/multiple matches per line | mark list or `nil` |
 
 If both are set, `parse` is used.
+
+```lua
+-- parse(parser, line, bufnr, row) -> marks[] | nil
+parse = function(_, line)
+  local s, e = line:find("danger")
+  if not s then return end
+  return { { col_start = s - 1, col_end = e, color = "#ff3333" } }
+end
+```
+
+### Mark shape (return value)
+
+Both **parsers** and **providers** return color marks (same shape).
+
+| Function | Return |
+| --- | --- |
+| `parser.resolve(parser, match, line, bufnr, row)` | `mark \| nil` |
+| `parser.parse(parser, line, bufnr, row)` | `mark[] \| nil` |
+| `provider.provide(provider, bufnr, first_row, last_row)` | `mark[] \| nil` (each mark must include `row`) |
+
+`col_start`/`col_end` are **0-based byte offsets** (`col_end` exclusive). `row` is 0-based.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `col_start` | `integer` | yes | Inclusive start byte column. |
+| `col_end` | `integer` | yes | Exclusive end byte column. |
+| `row` | `integer` | provider mark | Buffer row (0-based). Parser marks are for the current line; row is set by scanner. |
+| `color` | `witch-colors.Color` (`"#RGB"` `"#RRGGBB"` `"#RRGGBBAA"` `0xRRGGBB` `0x1_AARRGGBB`) | one of `color`/`fg`/`bg` | Semantic color. Auto-mapped by config `style` (`bg` -> sets `bg`, `fg` -> sets `fg`, `swatch` -> sets `fg` + swatch). |
+| `fg` | `witch-colors.Color` | no | Explicit foreground color (same field as `vim.api.keyset.highlight.fg`, but accepts witch-colors color formats). |
+| `bg` | `witch-colors.Color` | no | Explicit background color. |
+| `sp` | `witch-colors.Color` | no | Explicit special/underline color. |
+| `blend` | `integer` (`0-100`) | no | Highlight blend (`vim.api.keyset.highlight.blend`). |
+| `bold` `italic` `underline` `undercurl` `underdouble` `underdotted` `underdashed` `strikethrough` `overline` `reverse` `standout` `nocombine` `dim` `blink` `altfont` | `boolean` | no | Boolean highlight attrs (`vim.api.keyset.highlight` / `:h nvim_set_hl()`). |
+| `priority` | `integer` | no | Lower wins overlap conflicts. |
+| `extmark_priority` | `integer` | no | Extmark priority. |
+| `swatch` | `string` | no | Swatch symbol (e.g. `"■"`). |
+| `swatch_side` | `"left" \| "right"` | no | Swatch position. |
+
+Notes:
+- **Normal case:** return `color` + `col_start` + `col_end` (and `row` for providers).
+- **`color` vs `fg/bg/sp`:** `color` is semantic and auto-mapped by config (`style`/swatch); `fg/bg/sp` are explicit highlight fields. Use explicit fields when you need exact control (e.g. ANSI/SGR with both `fg` and `bg`).
+- If `color` is set, witch-colors normalizes it by config `style` before rendering.
+- `hl_bool_attrs` sets global default boolean attrs only; mark values win.
+- Only the highlight fields listed above are supported. Other `vim.api.keyset.highlight` fields are not supported (e.g. `cterm*`, `ctermfg`, `ctermbg`, `link`, `default`, `force`, `url`).
 
 ### Parser fields
 
 ```lua
 my_parser = {
-  path = "my.module",          -- optional: lazy-load parser module
-  enabled = true,               -- true | { "css", "lua" } | function(bufnr, ft)
-  priority = 20,                -- optional: lower wins (default: math.huge). Shared with providers.
-  render_scope = "changed",     -- "changed" (default) | "viewport"
+  path = "my.module",        -- optional: lazy-load implementation
+  enabled = true,            -- true | { "css" } | { css = true } | fun(bufnr, ft)
+  priority = 20,             -- optional, lower wins (shared with providers)
+  render_scope = "changed",  -- "changed" (default) | "viewport"
+  config = {},               -- parser-owned options
 
-  -- Option A: pattern + resolve
-  pattern = "my%-color%-%w+",   -- string | string[] | function(parser, line, bufnr, row)
-  resolve = function(parser, match, line, bufnr, row)
-    -- match: { col_start, col_end, value, pattern, captures }
-    return {
-      color = "#FF00AA",       -- or fg/bg/sp fields for explicit marks
-      col_start = match.col_start,
-      col_end = match.col_end,
-    }
-  end,
-
-  -- Option B: full-line parse
-  parse = function(parser, line, bufnr, row)
-    return {
-      { col_start = 0, col_end = 3, color = "#FF0000" },
-    }
-  end,
-
-  config = {}, -- optional parser-specific options (available as parser.config)
+  pattern = "..." ,          -- string | string[] | fun(parser, line, bufnr, row) -> pattern(s), is_final?
+  resolve = function(parser, match, line, bufnr, row) end,
+  parse = function(parser, line, bufnr, row) end,
 }
 ```
 
-`render_scope`:
-- `"changed"` (default): optimized. When buffer changes mark rows dirty (`nvim_buf_attach`), only those dirty rows intersected with the visible viewport are re-rendered.
-- `"viewport"`: always re-render the full visible viewport when any dirty change happens. **Not the performance path** — use only when the parser really needs it.
+`match` fields for `resolve()`: `col_start`, `col_end`, `value`, `pattern`, `captures` (`captures[1..n]`).
 
-Example: a parser like `var` may need `"viewport"`. If a line defines `--test` now, but `var(--test)` elsewhere in the viewport was not resolved before (so that line was not in the dirty range), only re-rendering the changed `--test` line would miss updating those `var(--test)` usages. `render_scope = "viewport"` forces a full viewport refresh in that case.
+### Lazy module parser (`path`)
 
-`enabled` examples:
+Put load/enable fields in setup; put logic in the module.
 
 ```lua
-enabled = true
-enabled = { "css", "scss", "html" }
-enabled = function(bufnr, filetype)
-  return filetype == "lua"
-end
+-- init.lua / setup
+parsers.my_parser = { path = "my.parser", enabled = { "lua" }, config = { color = "#00ff00" } }
 ```
 
-**Where to put fields (when using `path`)**
-- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `render_scope`, `config`  
-  (witch-colors reads these before loading the module)
-- **In the lazy module file (optional here):** `parse`, `pattern`, `resolve`, and your custom methods (e.g. `parse_color`)  
-  (loaded only when needed)
+```lua
+-- lua/my/parser.lua
+local M = {}
+M.pattern = "my_token"
+function M.resolve(parser, match)
+  return { color = parser.config.color, col_start = match.col_start, col_end = match.col_end }
+end
+return M
+```
 
-## Built-in providers
+`render_scope = "viewport"`: use only when a changed line can affect other visible lines (e.g. variable definitions). Default `"changed"` is faster.
 
-| Provider | Source | Default `enabled` | Notes |
-| --- | --- | --- | --- |
-| `lsp` | LSP `textDocument/documentColor` | `false` | Enable with `providers.lsp.enabled = true`; async, visible-range requests, cached |
+### Custom provider
 
-## Custom providers
+Use a provider when the source already gives positioned color ranges (LSP/CLI/cache), not text to parse.
 
-Use a provider when colors come from an external source that returns positioned color ranges/items (LSP, CLI, cache, generated data), not plain text matching.
+- `provide()` is called for visible rows and must be fast (return cached marks).
+- For async updates: update cache, then call `require("witch-colors").invalidate(bufnr)` (or `bufnr, first_row, last_row`).
+
+### Quick start
 
 ```lua
 require("witch-colors").setup({
   providers = {
     my_provider = {
-      enabled = true, -- true | filetype list | function(bufnr, filetype)
-      priority = 100,
-      provide = function(provider, bufnr, first_row, last_row)
-        -- Return marks for the visible range (or nil)
+      enabled = true,
+      provide = function(_, bufnr, first_row, last_row)
         return {
           { row = first_row, col_start = 0, col_end = 7, color = "#ff0000" },
         }
@@ -446,72 +522,26 @@ require("witch-colors").setup({
 
 ```lua
 my_provider = {
-  path = "my.module",          -- optional: lazy-load provider module
-  enabled = true,               -- true | { "lua" } | function(bufnr, ft)
-  priority = 100,               -- optional: lower wins (default: math.huge). Shared with parsers.
+  path = "my.module",        -- optional: lazy-load implementation
+  enabled = true,            -- true | { "lua" } | { lua = true } | fun(bufnr, ft)
+  priority = 100,            -- optional, lower wins (shared with parsers)
+  config = {},               -- provider-owned options
 
-  attach = function(provider) end, -- optional: called once when enabled
-  detach = function(provider) end, -- optional: called when disabled
-
+  attach = function(provider) end, -- optional: once when enabled
+  detach = function(provider) end, -- optional: when disabled
   provide = function(provider, bufnr, first_row, last_row)
-    -- Return cached marks for visible rows.
-    -- Each mark: { row, col_start, col_end, color = ... } (or fg/bg/sp)
+    -- return cached marks for [first_row, last_row), or nil
     return nil
   end,
-
-  config = {}, -- optional provider-specific options
 }
 ```
 
-Notes:
-- `provide()` is called for visible rows.
-- Keep your own cache in the provider.
-- If your data updates asynchronously, call `require("witch-colors").invalidate(bufnr)` (or a range) after updating cache.
-- The plugin loads lazily. If you register autocmds in `attach()`, they may miss an event that already happened (for example the current buffer was opened before attach). In that case, do an initial fetch/update in `attach()` yourself, then call `require("witch-colors").invalidate(bufnr)` to make lifecycle call `provide()` again. (`invalidate()` does not update your cache/data.)
+### Notes
 
-**Where to put fields (when using `path`)**
-- **In `setup()` spec (required here):** `path`, `enabled`, `priority`, `config`  
-  (witch-colors reads these before loading the module)
-- **In the lazy module file (optional here):** `attach`, `detach`, `provide`, and your custom methods  
-  (loaded only when needed)
+- Keep your own cache; `invalidate()` only schedules a re-render (it does not fetch data).
+- If you register autocmds in `attach()`, they may miss events that already happened. Do an initial fetch in `attach()` and then `invalidate(bufnr)`.
+- With `path`, put `path/enabled/priority/config` in setup; put `attach/detach/provide` in the module.
 
-## Completion integration
-
-### blink.cmp
-
-```lua
-require("blink.cmp").setup({
-  completion = {
-    menu = {
-      draw = {
-        components = {
-          kind_icon = require("witch-colors").blink_kind_icon(),
-        },
-      },
-    },
-  },
-})
-```
-
-### nvim-cmp
-
-```lua
-require("cmp").setup({
-  formatting = {
-    format = require("witch-colors").cmp_format,
-  },
-})
-```
-
-## Lua API
-
-```lua
-require("witch-colors").setup(opts?)   -- start / configure
-require("witch-colors").enable()       -- enable highlighting
-require("witch-colors").disable()      -- disable highlighting
-require("witch-colors").refresh()      -- refresh current window
-require("witch-colors").invalidate(bufnr?, first_row?, last_row?) -- mark buffer/range dirty
-```
 
 ## LSP document colors
 

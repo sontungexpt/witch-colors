@@ -23,11 +23,7 @@
 
 --- @alias witch-colors.MarkStyle "bg"|"fg"|"swatch"
 
---- @class witch-colors.HLAttrs
---- @field fg?            witch-colors.Color|"NONE" Foreground color
---- @field bg?            witch-colors.Color|"NONE" Background color
---- @field sp?            witch-colors.Color|"NONE" Special/underline color
---- @field blend?         integer Blend level (0-100)
+--- @class witch-colors.HLBoolAttrs
 --- @field bold?          boolean
 --- @field italic?        boolean
 --- @field underline?     boolean
@@ -43,6 +39,12 @@
 --- @field dim?           boolean
 --- @field blink?         boolean
 --- @field altfont?       boolean
+
+--- @class witch-colors.HLAttrs : witch-colors.HLBoolAttrs
+--- @field fg?            witch-colors.Color|"NONE" Foreground color
+--- @field bg?            witch-colors.Color|"NONE" Background color
+--- @field sp?            witch-colors.Color|"NONE" Special/underline color
+--- @field blend?         integer Blend level (0-100)
 
 --- @class witch-colors.ColorMark : witch-colors.HLAttrs
 --- @field col_start         integer 0-based inclusive byte column
@@ -156,6 +158,7 @@
 --- @class witch-colors.Config
 --- @field style             witch-colors.MarkStyle
 --- @field swatch            witch-colors.Config.Swatch
+--- @field hl_bool_attrs     witch-colors.HLBoolAttrs
 --- @field extmark_priority? integer
 --- @field excluded          witch-colors.Config.Excluded
 --- @field parsers           table<string, witch-colors.ParserSpec|false>|false
@@ -164,6 +167,7 @@
 --- @class witch-colors.Options
 --- @field style?            witch-colors.MarkStyle
 --- @field swatch?           witch-colors.Config.Swatch|{ text?: string, side?: "left"|"right" }
+--- @field hl_bool_attrs?    witch-colors.HLBoolAttrs
 --- @field extmark_priority? integer
 --- @field excluded?         witch-colors.Config.Excluded|{ filetypes?: string[], buftypes?: string[], buffer?: fun(bufnr: integer): boolean|nil }
 --- @field parsers?          table<string, witch-colors.ParserSpec|false>|false
