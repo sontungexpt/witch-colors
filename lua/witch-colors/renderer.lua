@@ -25,7 +25,6 @@ local M = {}
 -- Constants
 -- ============================================================================
 
-local DEFAULT_PRIORITY = 150
 local HL_GROUP_PREFIX = "witch-colors_"
 
 local HASH = str_byte("#")
@@ -448,60 +447,184 @@ end
 --- @field bufnr integer
 --- @field backdrop witch-colors.ColorRGB
 
---- Draw a span highlight extmark, or keep an identical existing one.
---- @param ctx witch-colors.renderer.RenderCtx
---- @param ns integer
 --- @param mark witch-colors.RowColorMark
-local function draw_span(ctx, ns, mark)
-    local group = ensure_group(mark, ctx.backdrop)
-    if not group then return end
+--- @return integer
+local function span_col(mark)
+    return mark.col_start
+end
 
-    return nvim_buf_set_extmark(ctx.bufnr, ns, mark.row, mark.col_start, {
+local function swatch_col(mark)
+    return mark.swatch_side == "right" and mark.col_end or mark.col_start
+end
+
+local function swatch_before(a, b)
+    if a.row ~= b.row then return a.row < b.row end
+    local ca, cb = swatch_col(a), swatch_col(b)
+    if ca ~= cb then return ca < cb end
+    return a.col_start < b.col_start
+end
+
+local function set_span(bufnr, ns, row, mark, group, id)
+    return nvim_buf_set_extmark(bufnr, ns, row, mark.col_start, {
+        id = id,
         end_col = mark.col_end,
         hl_group = group,
-        priority = mark.extmark_priority or DEFAULT_PRIORITY,
+        priority = mark.extmark_priority,
         strict = false,
         invalidate = true,
         undo_restore = false,
     })
 end
 
-
-
---- Draw a swatch, or keep an identical existing one.
---- @param ctx witch-colors.renderer.RenderCtx
---- @param ns integer
---- @param mark witch-colors.RowColorMark
-local function draw_swatch(ctx, ns, mark)
-    local group = ensure_group(mark, ctx.backdrop)
-    if not group then return end
-
-    local row = mark.row
-    local col = mark.swatch_side == "right" and mark.col_end or mark.col_start
-    local text = mark.swatch
-    local priority = mark.extmark_priority or DEFAULT_PRIORITY
-
-    return nvim_buf_set_extmark(ctx.bufnr, ns, row, col, {
-        virt_text = { { text, group } },
+local function set_swatch(bufnr, ns, row, mark, group, id)
+    return nvim_buf_set_extmark(bufnr, ns, row, swatch_col(mark), {
+        id = id,
+        virt_text = { { mark.swatch, group } },
         virt_text_pos = "inline",
         hl_mode = "combine",
-        priority = priority,
+        priority = mark.extmark_priority,
+        strict = false,
         invalidate = true,
         undo_restore = false,
-        strict = false,
     })
 end
 
---- Render one mark (span or swatch).
+local function span_same(details, mark, group, row)
+    return details.end_col == mark.col_end
+        and details.end_row == row
+        and details.hl_group == group
+        and details.priority == mark.extmark_priority
+end
+
+local function swatch_same(details, mark, group, _row)
+    local vt = details.virt_text
+    local chunk = vt and vt[1]
+    return details.virt_text_pos == "inline"
+        and details.hl_mode == "combine"
+        and details.priority == mark.extmark_priority
+        and vt and #vt == 1
+        and chunk and chunk[1] == mark.swatch and chunk[2] == group
+end
+
+--- Sync extmarks in [first_row, last_row) with desired marks (url-open style).
+---
+--- Both existing extmarks and desired marks are in (row, col) order, so we merge-walk:
+---   existing before desired -> stale extmark, delete it
+---   desired before existing -> missing extmark, create it
+---   same position           -> keep if identical, otherwise update by id
+--- Then delete leftover existing / create leftover desired.
+---
+--- @param ctx witch-colors.renderer.RenderCtx
+--- @param ns integer
+--- @param first_row integer
+--- @param last_row integer
+--- @param marks witch-colors.RowColorMark[]
+--- @param count integer
+--- @param is_swatch boolean
+local function sync_marks(ctx, ns, first_row, last_row, marks, count, is_swatch)
+    if first_row >= last_row then return end
+    local bufnr, backdrop = ctx.bufnr, ctx.backdrop
+    if count == 0 then
+        nvim_buf_clear_namespace(bufnr, ns, first_row, last_row)
+        return
+    end
+
+    -- Marks are sorted by (row, col_start). Swatches may be placed at col_end
+    -- (side="right"), so only re-sort swatches when a right-side mark exists.
+    if is_swatch and count > 1 then
+        for i = 1, count do
+            if marks[i].swatch_side == "right" then
+                tbl_sort(marks, swatch_before)
+                break
+            end
+        end
+    end
+
+    -- Pick kind-specific operations once to avoid per-item branching.
+    local set = is_swatch and set_swatch or set_span
+    local same = is_swatch and swatch_same or span_same
+    local get_col = is_swatch and swatch_col or span_col
+
+    local existing = nvim_buf_get_extmarks(bufnr, ns, { first_row, 0 }, { last_row - 1, -1 }, { details = true })
+    --- @cast existing vim.api.keyset.get_extmark_item[]
+    local ecount = #existing
+
+    -- Fast path: nothing in range yet, just draw.
+    if ecount == 0 then
+        for i = 1, count do
+            local mark = marks[i]
+            local group = ensure_group(mark, backdrop)
+            if group then
+                set(bufnr, ns, mark.row, mark, group)
+            end
+        end
+        return
+    end
+
+    -- Merge-walk: advance the side that is "behind" in (row, col) order.
+    local m, l = 1, 1
+    while m <= ecount and l <= count do
+        local ex = existing[m]
+        --- @cast ex vim.api.keyset.get_extmark_item
+        local mark = marks[l]
+        local row = mark.row
+        local col = get_col(mark)
+        local ex_row, ex_col = ex[2], ex[3]
+
+        if ex_row < row or (ex_row == row and ex_col < col) then
+            -- Existing extmark has no matching desired mark here.
+            nvim_buf_del_extmark(bufnr, ns, ex[1])
+            m = m + 1
+        elseif ex_row > row or ex_col > col then
+            -- Desired mark has no existing extmark here.
+            local group = ensure_group(mark, backdrop)
+            if group then
+                set(bufnr, ns, row, mark, group)
+            end
+            l = l + 1
+        else
+            -- Same position: update only when visual payload differs.
+            local details = ex[4]
+            --- @cast details vim.api.keyset.extmark_details
+            local group = ensure_group(mark, backdrop)
+            if not group then
+                nvim_buf_del_extmark(bufnr, ns, ex[1])
+            elseif not same(details, mark, group, row) then
+                set(bufnr, ns, row, mark, group, ex[1])
+            end
+            m, l = m + 1, l + 1
+        end
+    end
+
+    -- Drop stale extmarks after the last matched desired mark.
+    for i = m, ecount do
+        local ex = existing[i]
+        --- @cast ex vim.api.keyset.get_extmark_item
+        nvim_buf_del_extmark(bufnr, ns, ex[1])
+    end
+    -- Draw remaining desired marks after the last matched extmark.
+    for i = l, count do
+        local mark = marks[i]
+        local group = ensure_group(mark, backdrop)
+        if group then
+            set(bufnr, ns, mark.row, mark, group)
+        end
+    end
+end
+
+--- Draw one mark without syncing (used by append_marks).
 --- @param ctx witch-colors.renderer.RenderCtx
 --- @param namespaces { span: integer, swatch: integer }
 --- @param mark witch-colors.RowColorMark
 local function draw_mark(ctx, namespaces, mark)
+    local group = ensure_group(mark, ctx.backdrop)
+    if not group then return end
+
     local swatch = mark.swatch
     if swatch and swatch ~= "" then
-        draw_swatch(ctx, namespaces.swatch, mark)
+        set_swatch(ctx.bufnr, namespaces.swatch, mark.row, mark, group)
     else
-        draw_span(ctx, namespaces.span, mark)
+        set_span(ctx.bufnr, namespaces.span, mark.row, mark, group)
     end
 end
 
@@ -510,7 +633,7 @@ end
 -- ============================================================================
 
 --- Replace the marks of one scope in [first_row, last_row).
---- Spans are cleared and redrawn; unchanged swatches stay, so text never jumps.
+--- Existing extmarks are synced in place (stale removed, changed updated, unchanged kept).
 --- @param bufnr integer
 --- @param first_row integer 0-based inclusive
 --- @param last_row integer 0-based exclusive
@@ -520,18 +643,25 @@ function M.render_range(bufnr, first_row, last_row, marks, scope)
     if first_row >= last_row then return end
 
     local namespaces = NAMESPACES[scope or DEFAULT_SCOPE]
-    local ctx = {
-        bufnr = bufnr,
-        backdrop = M.backdrop(bufnr),
-    }
+    local n = #marks
+    local span_marks, span_count = {}, 0
+    local swatch_marks, swatch_count = {}, 0
 
-    -- The span is always cleared, so text never jumps just clear it directly
-    api.nvim_buf_clear_namespace(bufnr, namespaces.span, first_row, last_row)
-    api.nvim_buf_clear_namespace(bufnr, namespaces.swatch, first_row, last_row)
-
-    for i = 1, #marks do
-        draw_mark(ctx, namespaces, marks[i])
+    for i = 1, n do
+        local mark = marks[i]
+        local swatch = mark.swatch
+        if swatch and swatch ~= "" then
+            swatch_count = swatch_count + 1
+            swatch_marks[swatch_count] = mark
+        else
+            span_count = span_count + 1
+            span_marks[span_count] = mark
+        end
     end
+
+    local ctx = { bufnr = bufnr, backdrop = M.backdrop(bufnr) }
+    sync_marks(ctx, namespaces.span, first_row, last_row, span_marks, span_count, false)
+    sync_marks(ctx, namespaces.swatch, first_row, last_row, swatch_marks, swatch_count, true)
 end
 
 --- Add marks without removing existing marks.
