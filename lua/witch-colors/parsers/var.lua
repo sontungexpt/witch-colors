@@ -62,6 +62,8 @@ local lifecycle = require("witch-colors.lifecycle")
 local util = require("witch-colors.parsers.shared")
 local file = require("witch-colors.util.file")
 local net = require("witch-colors.util.net")
+local debounce = require("witch-colors.util.debounce")
+
 local css_named = require("witch-colors.parsers.css-named")
 local BYTE = util.BYTE
 
@@ -454,6 +456,34 @@ local function read_import_target(text, pos)
     return nil, nil
 end
 
+---@param text string
+---@param pos integer
+---@return boolean
+local function is_commented(text, pos)
+    -- Block comment: /* ... */
+    local from = 1
+    while true do
+        local s = str_find(text, "/*", from, true)
+        if not s or s >= pos then break end
+        local _, e = str_find(text, "*/", s + 2, true)
+        if not e or pos <= e then return true end
+        from = e + 1
+    end
+
+    -- Line comment: // ... (SCSS/Less), ignore URL scheme "://".
+    local line_start = pos
+    while line_start > 1 and str_byte(text, line_start - 1) ~= BYTE.LF do
+        line_start = line_start - 1
+    end
+
+    local sl = str_find(text, "//", line_start, true)
+    if sl and sl < pos and str_byte(text, sl - 1) ~= BYTE.COLON then
+        return true
+    end
+
+    return false
+end
+
 ---Collect import targets in source order.
 ---
 ---Handles:
@@ -481,9 +511,11 @@ local function scan_imports(text, imports, pos)
             return
         end
 
+        -- `after` is the byte after keyword; step back over "@<keyword>" to get "@".
+        local at_pos = after - #keyword - 1
         pos = after
 
-        if IMPORT_KEYWORDS[str_lower(keyword)] then
+        if IMPORT_KEYWORDS[str_lower(keyword)] and not is_commented(text, at_pos) then
             local path, next_pos = read_import_target(text, after)
 
             while path do
