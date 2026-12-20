@@ -1,4 +1,7 @@
 @import "./import.css";
+@use "./import.css" as imported;
+/* @import "./should-not-load.css"; */
+/* @use "./should-not-load.css"; */
 
 :root {
   --brand: #3b82f6;
@@ -6,80 +9,44 @@
   --name: rebeccapurple;
   --hsl-bare: 210 50% 40%;
   --hsl-bare-alpha: 210 50% 40% / 50%;
-  --test: #ffffff;
-  --test2: #ffff00;
-  --test1: #000000;
-  --test3: #000fff;
-  --test4: #000fff;
-  --test5: #000fff;
-  --test6: #000fff;
-  --test6: #000fff;
-  --test7: #000fff;
-  --test8: #ffffff;
-  --test9: #000fff;
-  --test10: #00f0f0;
-  --test11: #000fff;
-  --test12: #000fff;
-  --test13: #000fff;
-  --test14: #ffffff;
-  --test20: #000fff;
-  --test19: #f0f0a0;
-  --test19: #f0f0a0;
-  --test22: #ffffff;
+  --white: #ffffff;
+  --black: #000000;
 }
 
-.card {
-  fill: var(--imported4);
-  fill: var(--imported9);
-  fill: var(--imported8);
-  fill: var(--imported5);
-  fill: var(--test22);
-  fill: var(--test20);
-  fill: var(--test19);
-  fill: var(--test13);
-  fill: var(--test12);
-  fill: var(--test11);
-  fill: var(--test10);
-  fill: var(--test9);
-  fill: var(--test);
-  fill: var(--imported2);
-  fill: var(--imported3);
+/* Hex */
+.hex {
   color: #fff; /* short hex (enable hex.config.short) */
   background: #112233;
   border-color: #112233aa;
   outline-color: 0xFF8800;
-  /* Use fallback value */
-  background: var(--brand1, #ffffff);
-
-  /* rgb/rgba */
-  box-shadow: 0 0 0 2px rgb(255 0 0);
-  text-decoration-color: rgba(0, 128, 255, 0.5);
-
-  /* hsl/hsla */
-  accent-color: hsl(120 100% 50%);
-  caret-color: hsla(240, 100%, 50%, 0.25);
-
-  /* var usage */
-  fill: var(--brand);
-  stroke: var(--imported);
 }
 
+/* Functions */
+.functions {
+  box-shadow: 0 0 0 2px rgb(255 0 0);
+  text-decoration-color: rgba(0, 128, 255, 0.5);
+  accent-color: hsl(120 100% 50%);
+  caret-color: hsla(240, 100%, 50%, 0.25);
+  color: hwb(200 10% 20%);
+  background: lab(62.5% 40 -30);
+  outline-color: lch(60% 50 120 / 50%);
+  fill: oklab(0.7 0.1 -0.1);
+  stroke: oklch(62.8% 0.2577 29.23);
+}
+
+/* Named */
 .named {
   color: red;
   background: dodgerblue;
   border-color: RebeccaPurple;
 }
 
-/* New color spaces */
-.new-spaces {
-  color: var(--test);
-  color: hwb(200 10% 20%);
-  background: hwb(200 10% 20% / 0.5);
-  border-color: lab(62.5% 40 -30);
-  outline-color: lch(60% 50 120 / 50%);
-  fill: oklab(0.7 0.1 -0.1);
-  stroke: oklch(62.8% 0.2577 29.23);
-  accent-color: hsluv(12.177 100% 53.237%);
+/* Var / imports */
+.vars {
+  fill: var(--brand);
+  stroke: var(--imported);
+  color: var(--imported2);
+  background: var(--imported9);
 }
 
 /* Var fallback cases */
@@ -87,14 +54,9 @@
   /* valid: missing --var uses color fallback */
   color: var(--missing, hsl(0 100% 50%));
   background: var(--missing, rgb(255 0 0));
-  border-color: var(--missing, oklch(62.8% 0.2577 29.23));
-
-  /* valid: nested var() fallback resolves to --brand */
+  border-color: var(--missing, $primary);
+  /* invalid: --brand is a CSS var, not a Sass var here */
   outline-color: var(--missing, var(--brand));
-
-  /* invalid here: $brand is Sass-only and not defined in this CSS file */
-  /* fill: var(--missing, $brand); */
-
   /* invalid: var() name must be --custom-prop */
-  /* stroke: var(hsl(0 100% 50%)); */
+  fill: var(hsl(0 100% 50%));
 }

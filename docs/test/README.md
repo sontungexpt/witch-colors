@@ -1,27 +1,23 @@
-# witch-colors test files
+# Test files
 
-Manual samples for parser/render checks. Open these files in Neovim with `witch-colors` enabled.
-
-## Notes
-
-- `#RGB` / `#RGBA` require `parsers.hex.config.short = true`.
-- `var(--name)` / `$name` resolve from the current file + explicit `@import`/`@use`/`@forward` chain (real source flow).
-- LSP colors require `providers.lsp.enabled = true` and an attached LSP with `documentColor`.
-- `xcolor` mixes (`red!50`, `blue!20!black`) are enabled for TeX/LaTeX filetypes by default.
-- HTTP import test: run `python3 -m http.server 8765 --bind 127.0.0.1` inside `docs/test/`, then open `colors-http.css`.
+Manual samples for parser/provider behavior. Open these files in Neovim with `witch-colors` enabled.
 
 ## Files
 
-- `colors.css` - hex, 0x, rgb/rgba, hsl/hsla, bare HSL vars, named colors, var usage, @import, HWB/Lab/LCH/OKLab/OKLCH/HSLuv
-- `import.css` - imported CSS variables (local `@import`) and HTTP import test source
-- `colors-http.css` - `@import url("http://127.0.0.1:8765/import.css")` HTTP import test
-- `colors.scss` - SCSS syntax, `$var`, `mix()`
-- `colors.html` - inline styles and class attributes
-- `colors.tsx` - JS/TSX literals + Tailwind class tokens + new color-space functions
-- `colors.lua` - hex/0x values in Lua
-- `colors.toml` - hex values
-- `colors.json` - hex values
-- `colors.yaml` - hex values
-- `colors.conf` - mixed values
-- `ansi.txt` - ANSI SGR color samples
-- `colors.tex` - LaTeX xcolor mixes (`name!percent!name`)
+- `colors.css` — hex/rgb/hsl/hwb/lab/lch/oklab/oklch, named colors, `var()` fallbacks, `@import/@use` and commented-import ignore cases.
+- `import.css` — imported CSS variables used by `colors.css`.
+- `colors.scss` — Sass variables, `mix()`, `@use/@forward`, commented import ignore cases.
+- `import.scss` — imported Sass variables used by `colors.scss`.
+- `colors.tsx` — inline colors and Tailwind classes in TSX.
+- `colors.html` — HTML inline style/class color cases.
+- `colors.lua` — Lua string color cases.
+- `colors.json` / `colors.yaml` / `colors.toml` / `colors.conf` — structured config samples.
+- `colors.tex` — LaTeX `xcolor` samples.
+- `ansi.txt` — ANSI/SGR escape samples.
+- `colors-http.css` — HTTP import test (requires network).
+
+## Notes
+
+- Some parsers are filetype-gated by default.
+- For `hex` short forms (`#RGB/#RGBA`), enable `parsers.hex.config.short = true`.
+- LSP provider tests require `providers.lsp.enabled = true` and an active LSP with documentColor support.

@@ -1,3 +1,8 @@
+@use "./import.scss" as *;
+@forward "./import.scss";
+/* @import "./should-not-load.scss"; */
+// @use "./should-not-load.scss";
+
 $primary: #ff6600;
 $alpha: #ff6600cc;
 $brand: #ff6600;
@@ -15,6 +20,12 @@ $brand: #ff6600;
     /* Use fallback value */
     background: var(--brand1, #ffffff);
   }
+}
+
+/* @use import test (Sass module import) */
+.use-import {
+  color: $imported-scss;
+  border-color: $imported-scss-alpha;
 }
 
 /* Var fallback cases */
