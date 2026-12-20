@@ -59,19 +59,13 @@ M.pattern = {
 local CONFIG_FILENAME = "tailwind.config.json"
 
 local ROOT_MARKERS = {
-    ".git",
     CONFIG_FILENAME,
+    "tailwind.config.js",
+    "tailwind.config.ts",
+    "tailwind.config.cjs",
+    "tailwind.config.mjs",
     "package.json",
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "bun.lockb",
-    "bun.lock",
-    "pnpm-workspace.yaml",
-    "postcss.config.js",
-    "postcss.config.cjs",
-    "postcss.config.mjs",
-    "postcss.config.ts",
+    ".git",
 }
 
 ---@type table<string, table<string, string>>
@@ -200,32 +194,28 @@ local function parse_config_colors(content)
     return normalize_palette(config)
 end
 
-local refresh_config
 --- Refresh the config palette for a buffer.
 --- @param bufnr integer
-refresh_config = function(bufnr)
-    refresh_config = require("witch-colors.util.debounce").keyed(function(bufnr)
-        if not api.nvim_buf_is_valid(bufnr) then return end
+local refresh_config = require("witch-colors.util.debounce").keyed(function(bufnr)
+    if not api.nvim_buf_is_valid(bufnr) then return end
 
-        local path = get_config_path(bufnr)
-        if not path then return end
+    local path = get_config_path(bufnr)
+    if not path then return end
 
-        file.read_async(path, function(err, content)
-            if err or tbl_type(content) ~= "string" then
-                return
-            end
+    file.read_async(path, function(err, content)
+        if err or tbl_type(content) ~= "string" then
+            return
+        end
 
-            -- util.file invalidates derived cache on content/identity change.
-            if config_palette_cache[path] ~= nil then
-                return
-            end
+        -- util.file invalidates derived cache on content/identity change.
+        if config_palette_cache[path] ~= nil then
+            return
+        end
 
-            config_palette_cache[path] = parse_config_colors(content) or {}
-            lifecycle.invalidate(bufnr)
-        end, { single = PARSER_TAG })
-    end, 150, { buffer = true })
-    refresh_config(bufnr)
-end
+        config_palette_cache[path] = parse_config_colors(content) or {}
+        lifecycle.invalidate(bufnr)
+    end, { single = PARSER_TAG })
+end, 150, { buffer = true })
 
 ---Get the parsed custom palette associated with a buffer.
 ---@param bufnr integer
