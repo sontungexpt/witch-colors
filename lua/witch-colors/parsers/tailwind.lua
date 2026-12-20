@@ -83,8 +83,6 @@ local file = lazy_require("witch-colors.util.file", function(m)
     m.register_derived(config_palette_cache)
 end)
 
---- @module "witch-colors.util.debounce"
-local debounce = lazy_require("witch-colors.util.debounce")
 
 ---@type table<integer, { dir: string, path: string|false }>
 local buffer_config_cache = {}
@@ -202,26 +200,32 @@ local function parse_config_colors(content)
     return normalize_palette(config)
 end
 
-local refresh_config = debounce.keyed(function(bufnr)
-    if not api.nvim_buf_is_valid(bufnr) then return end
+local refresh_config
+--- Refresh the config palette for a buffer.
+--- @param bufnr integer
+refresh_config = function(bufnr)
+    refresh_config = require("witch-colors.util.debounce").keyed(function(bufnr)
+        if not api.nvim_buf_is_valid(bufnr) then return end
 
-    local path = get_config_path(bufnr)
-    if not path then return end
+        local path = get_config_path(bufnr)
+        if not path then return end
 
-    file.read_async(path, function(err, content)
-        if err or tbl_type(content) ~= "string" then
-            return
-        end
+        file.read_async(path, function(err, content)
+            if err or tbl_type(content) ~= "string" then
+                return
+            end
 
-        -- util.file invalidates derived cache on content/identity change.
-        if config_palette_cache[path] ~= nil then
-            return
-        end
+            -- util.file invalidates derived cache on content/identity change.
+            if config_palette_cache[path] ~= nil then
+                return
+            end
 
-        config_palette_cache[path] = parse_config_colors(content) or {}
-        lifecycle.invalidate(bufnr)
-    end, { single = PARSER_TAG })
-end, 150, { buffer = true })
+            config_palette_cache[path] = parse_config_colors(content) or {}
+            lifecycle.invalidate(bufnr)
+        end, { single = PARSER_TAG })
+    end, 150, { buffer = true })
+    refresh_config(bufnr)
+end
 
 ---Get the parsed custom palette associated with a buffer.
 ---@param bufnr integer

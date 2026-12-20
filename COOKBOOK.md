@@ -136,9 +136,13 @@ end
 
 ### `render_scope`
 
-- `"changed"` (default, fast): only dirty changed rows intersecting viewport are rescanned.
-- `"viewport"`: when any dirty change happens, rescan whole visible viewport.
-- Use `"viewport"` only when a local change can affect other visible lines (e.g. variable definition changes color usages elsewhere).
+- `"changed"` (default, fast): only changed/dirty rows (intersecting viewport) are re-rendered.
+- `"viewport"`: when buffer changes, re-render the whole visible viewport.
+
+Use `"viewport"` only for parsers where **one changed line can affect colors on other visible lines**.
+
+Example: `var` parser uses `render_scope = "viewport"`.
+If you change `--abc: #ffffff;` on one line, other visible lines using `var(--abc)` must update too — not only the changed line.
 
 ## 4. Parser API
 

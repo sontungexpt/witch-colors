@@ -379,6 +379,8 @@ require("witch-colors").setup({
 
 New to this? Start with [COOKBOOK.md](./COOKBOOK.md) (step-by-step copy/paste examples, API, mark fields, async, lazy modules).
 
+`render_scope`: use `"changed"` (default) for normal parsers. Use `"viewport"` only when a change on one line can affect colors on other visible lines (e.g. `var` parser: changing `--abc: #fff;` must refresh other lines using `var(--abc)`).
+
 Quick parser example:
 
 ```lua
