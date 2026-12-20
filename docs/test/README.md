@@ -8,7 +8,11 @@ Manual samples for parser/provider behavior. Open these files in Neovim with `wi
 - `import.css` — imported CSS variables used by `colors.css`.
 - `colors.scss` — Sass variables, `mix()`, `@use/@forward`, commented import ignore cases.
 - `import.scss` — imported Sass variables used by `colors.scss`.
+- `should-not-load.css` / `should-not-load.scss` — targets for commented-out imports (should NOT be loaded).
 - `colors.tsx` — inline colors and Tailwind classes in TSX.
+- `colors-tailwind.css` — Tailwind v4 `@theme` / reset / imported-theme cases.
+- `colors-tailwind.tsx` — Tailwind utility class cases (built-in + v4 theme + v3 config).
+- `tailwind.config.json` — v3 config used by Tailwind parser tests.
 - `colors.html` — HTML inline style/class color cases.
 - `colors.lua` — Lua string color cases.
 - `colors.json` / `colors.yaml` / `colors.toml` / `colors.conf` — structured config samples.

@@ -47,6 +47,8 @@
   stroke: var(--imported);
   color: var(--imported2);
   background: var(--imported9);
+  /* should stay unresolved (commented import above must be ignored) */
+  border-color: var(--should-not-load);
 }
 
 /* Var fallback cases */

@@ -149,8 +149,33 @@ If you change `--abc: #ffffff;` on one line, other visible lines using `var(--ab
 A parser scans buffer text and returns marks.
 
 **Choose one style:**
-- `pattern + resolve`: best when a Lua pattern can find the color/token.
+- `pattern` only: simplest. Use when the matched text itself is already a valid color (e.g. `#%x%x%x%x%x%x`).
+- `pattern + resolve`: use when you need to convert a match/captures into a color.
 - `parse`: best when you need custom logic (multiple formats, state, manual scanning).
+
+Rules:
+- `resolve` requires `pattern`.
+- `pattern` can be used without `resolve` (match text is used as `color`).
+- `parse` can be used alone.
+
+### Optional: `when` (parser only, performance)
+
+`when` is a cheap per-line check (spec-only). If it doesn't match, the parser is skipped for that line.
+
+```lua
+parsers.var = {
+  path = "witch-colors.parsers.var",
+  enabled = css_and_js_enabled,
+  when = function(_, line)
+    return line:find("$", 1, true) ~= nil or line:lower():find("var", 1, true) ~= nil
+  end,
+}
+```
+
+Values:
+- `"var("` — plain text keyword
+- `{ "#", "0x", "0X" }` — any plain text keyword
+- `function(parser, line, bufnr, row) return true end` — custom logic
 
 ### A) `pattern` + `resolve` (simple)
 
@@ -228,7 +253,9 @@ parse = function(parser, line, bufnr, row) end
 ```
 
 Notes:
-- If both `parse` and `pattern/resolve` are present, `parse` is used.
+- `resolve` is only used with `pattern`.
+- `pattern` without `resolve` uses the matched text as `color`.
+- Prefer one style per parser (`parse` or `pattern/resolve`) to keep behavior clear.
 - Return `nil` or `{}` when no marks found.
 - Columns are bytes (Lua string indices converted to 0-based).
 - Parser marks do not need `row` (scanner sets current row).
@@ -367,6 +394,7 @@ Split into 2 places:
 | `path` | **Required** | Tells witch-colors which module to load. |
 | `enabled` | **Required** | Checked before loading the module. |
 | `config` | Optional (put here if used) | Options passed to your module as `source.config`. |
+| `when` | Optional (parser only) | Cheap line prefilter. Must be in setup spec. |
 
 **Module file (put these here):**
 

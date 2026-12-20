@@ -19,6 +19,7 @@ local str_find = string.find
 local str_match = string.match
 
 local shared = require("witch-colors.parsers.shared")
+
 --- @module "witch-colors.util.convert.rgb"
 local rgb_converter = shared.lazy_require("witch-colors.util.convert.rgb")
 

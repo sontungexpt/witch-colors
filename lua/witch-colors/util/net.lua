@@ -1,10 +1,19 @@
+local uv = vim.uv or vim.loop
+
 local M = {}
 
----@alias witch-colors.util.net.Callback fun(body: string|nil)
+local CACHE_TTL_NS = 5 * 60 * 1e9
+
+---@alias witch-colors.util.net.Callback fun(err: string|nil, body: string|nil, response: vim.net.request.Response|nil)
 
 ---@class witch-colors.util.net.ReadOptions
 ---@field force? boolean Bypass cached content and refetch.
 ---@field single? string Deduplicate pending callbacks by caller key.
+---@field expires_at? integer Absolute expiration deadline in uv.hrtime() nanoseconds.
+
+---@class witch-colors.util.net.CacheEntry
+---@field body string
+---@field expires_at integer
 
 ---@class witch-colors.util.net.Waiters
 ---@field callbacks witch-colors.util.net.Callback[]
@@ -14,7 +23,7 @@ local M = {}
 -- State
 -- -----------------------------------------------------------------------------
 
----@type table<string, string>
+---@type table<string, witch-colors.util.net.CacheEntry>
 local cache = {}
 
 ---@type table<string, witch-colors.util.net.Waiters>
@@ -54,7 +63,7 @@ end
 ---@param key string|nil
 ---@return boolean added
 local function add_waiter(waiters, cb, key)
-    if key then
+    if key ~= nil then
         if waiters.single[key] then
             return false
         end
@@ -70,12 +79,12 @@ end
 
 ---Notify all callbacks waiting for a completed request.
 ---@param waiters witch-colors.util.net.Waiters
+---@param err string|nil
 ---@param body string|nil
-local function notify_waiters(waiters, body)
-    local callbacks = waiters.callbacks
-
-    for i = 1, #callbacks do
-        pcall(callbacks[i], body)
+---@param response vim.net.request.Response|nil
+local function notify_waiters(waiters, err, body, response)
+    for i = 1, #waiters.callbacks do
+        pcall(waiters.callbacks[i], err, body, response)
     end
 end
 
@@ -86,48 +95,65 @@ end
 ---Finish a shared request and notify its waiters.
 ---@param url string
 ---@param waiters witch-colors.util.net.Waiters
+---@param err string|nil
 ---@param body string|nil
-local function finish_request(url, waiters, body)
+---@param response vim.net.request.Response|nil
+---@param expires_at integer|nil
+local function finish_request(url, waiters, err, body, response, expires_at)
     pending[url] = nil
 
-    if type(body) == "string" then
+    if not err and body ~= nil then
         local previous = cache[url]
-        cache[url] = body
 
-        if previous ~= body then
+        cache[url] = {
+            body = body,
+            expires_at = expires_at or (uv.hrtime() + CACHE_TTL_NS),
+        }
+
+        if not previous or previous.body ~= body then
             invalidate_derived(url)
         end
     end
 
-    notify_waiters(waiters, body)
+    notify_waiters(waiters, err, body, response)
 end
 
 -- -----------------------------------------------------------------------------
 -- Public API
 -- -----------------------------------------------------------------------------
 
-local GET_METHOD = { method = "GET" }
-
 ---Fetch URL content asynchronously with request deduplication and caching.
 ---
 ---Behavior:
---- - Returns cached content immediately unless `force=true`.
+--- - Returns unexpired cached content unless `force=true`.
+--- - Expired entries trigger a new request.
+--- - `expires_at` overrides the default expiration deadline.
 --- - Concurrent requests for the same URL share one network request.
 --- - `single` deduplicates callbacks by caller key.
 --- - Callbacks without a key are always appended.
 --- - Successful HTTP 200 responses update the content cache.
 --- - Derived caches are invalidated only when response content changes.
 --- - Failed requests preserve previously cached content.
+--- - Callbacks receive `(err, body, response)`.
+--- - Cached responses provide nil as the response object.
 ---@param url string
 ---@param cb witch-colors.util.net.Callback
 ---@param opts? witch-colors.util.net.ReadOptions
 ---@return boolean started_new_request
 function M.read_async(url, cb, opts)
+    local expires_at = opts and opts.expires_at
+
+    assert(
+        expires_at == nil
+            or (type(expires_at) == "number" and expires_at >= 0 and expires_at < math.huge),
+        "net: expires_at must be a non-negative finite number"
+    )
+
     if not (opts and opts.force) then
         local cached = cache[url]
 
-        if cached ~= nil then
-            cb(cached)
+        if cached and uv.hrtime() < cached.expires_at then
+            cb(nil, cached.body, nil)
             return false
         end
     end
@@ -151,17 +177,46 @@ function M.read_async(url, cb, opts)
     local request = vim.net and vim.net.request
 
     if not request then
-        finish_request(url, waiters, nil)
+        finish_request(
+            url,
+            waiters,
+            "vim.net.request is unavailable",
+            nil,
+            nil,
+            expires_at
+        )
         return false
     end
 
-    request(url, GET_METHOD, function(err, res)
-        if err or not res or res.status ~= 200 or type(res.body) ~= "string" then
-            finish_request(url, waiters, nil)
+    request(url, {}, function(err, res)
+        if err then
+            finish_request(url, waiters, tostring(err), nil, res, expires_at)
             return
         end
 
-        finish_request(url, waiters, res.body)
+        if not res then
+            finish_request(url, waiters, "Empty response", nil, nil, expires_at)
+            return
+        end
+
+        if res.status ~= 200 then
+            finish_request(
+                url,
+                waiters,
+                ("HTTP request failed with status %s"):format(res.status or "unknown"),
+                nil,
+                res,
+                expires_at
+            )
+            return
+        end
+
+        if type(res.body) ~= "string" then
+            finish_request(url, waiters, "Invalid response body", nil, res, expires_at)
+            return
+        end
+
+        finish_request(url, waiters, nil, res.body, res, expires_at)
     end)
 
     return true

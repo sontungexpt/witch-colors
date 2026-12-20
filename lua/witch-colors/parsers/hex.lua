@@ -20,22 +20,31 @@ local tonumber, type = tonumber, type
 ---@class witch-colors.parsers.Hex : witch-colors.Parser
 local M = {}
 
--- Byte classes returned by classify().
-local SYMBOL = 1   -- "_" or "-"
-local LETTER = 2   -- G-Z, g-z
-local HEXDIGIT = 3 -- 0-9, A-F, a-f
-
-local HASH = 35    -- '#'
-local ZERO = 48    -- '0'
+local HASH = 35 -- '#'
+local ZERO = 48 -- '0'
 
 ---@param b integer|nil
----@return integer|nil class HEXDIGIT, LETTER, SYMBOL, or nil for any other byte
-local function classify(b)
-    if not b then return nil end
-    if b >= 48 and b <= 57 then return HEXDIGIT end -- 0-9
-    local l = bor(b, 32)                            -- A-Z -> a-z
-    if l >= 97 and l <= 122 then return l <= 102 and HEXDIGIT or LETTER end
-    if b == 45 or b == 95 then return SYMBOL end    -- '-', '_'
+---@return boolean
+local function is_hex(b)
+    if not b then return false end
+    if b >= 48 and b <= 57 then return true end
+    local l = bor(b, 32)
+    return l >= 97 and l <= 102
+end
+
+---@param b integer|nil
+---@return boolean
+local function is_alnum(b)
+    if not b then return false end
+    if b >= 48 and b <= 57 then return true end
+    local l = bor(b, 32)
+    return l >= 97 and l <= 122
+end
+
+---@param b integer|nil
+---@return boolean
+local function is_tail_bad(b)
+    return b == 45 or b == 95 or is_alnum(b) -- '-', '_', alnum
 end
 
 ---Parse a hex color value.
@@ -73,12 +82,13 @@ function M.parse(parser, line)
     local i = str_find(line, "#", 1, true)
     while i do
         local j = i + 1
-        while classify(str_byte(line, j)) == HEXDIGIT do j = j + 1 end
+        while is_hex(str_byte(line, j)) do j = j + 1 end
         local digits = j - i - 1
 
+        local prev = str_byte(line, i - 1)
         if (digits == 6 or digits == 8 or (short and (digits == 3 or digits == 4)))
-            and not classify(str_byte(line, j))
-            and (i == 1 or str_byte(line, i - 1) ~= HASH)
+            and not is_tail_bad(str_byte(line, j))
+            and (prev == nil or (prev ~= HASH and not is_alnum(prev)))
         then
             marks = marks or {}
             marks[#marks + 1] = {
@@ -91,28 +101,31 @@ function M.parse(parser, line)
         i = str_find(line, "#", j, true)
     end
 
-    -- 0x forms: search for the 'x', then check around it.
-    for x = 1, 2 do
-        local needle = x == 1 and "x" or "X"
-        local p = str_find(line, needle, 2, true)
-        while p do
-            local s = p - 1
-            if str_byte(line, s) == ZERO
-                and (s == 1 or (classify(str_byte(line, s - 1)) or 0) < LETTER)
-                and not classify(str_byte(line, p + 7))
+    -- 0x/0X forms (scan for x/X; rarer than '0').
+    for pass = 1, 2 do
+        local needle = pass == 1 and "x" or "X"
+        local x = str_find(line, needle, 2, true)
+        while x do
+            local p = x - 1
+            if str_byte(line, p) == ZERO
+                and not is_alnum(str_byte(line, p - 1))
+                and not is_tail_bad(str_byte(line, x + 7))
             then
-                local k = p + 1
-                while k <= p + 6 and classify(str_byte(line, k)) == HEXDIGIT do k = k + 1 end
-                if k == p + 7 then
+                local color, k = 0, x + 1
+                while k <= x + 6 do
+                    local b = str_byte(line, k)
+                    if not is_hex(b) then break end
+                    local d = b - 48
+                    if d > 9 then d = bor(b, 32) - 87 end
+                    color = color * 16 + d
+                    k = k + 1
+                end
+                if k == x + 7 then
                     marks = marks or {}
-                    marks[#marks + 1] = {
-                        color = tonumber(str_sub(line, p + 1, p + 6), 16),
-                        col_start = s - 1,
-                        col_end = p + 6,
-                    }
+                    marks[#marks + 1] = { color = color, col_start = p - 1, col_end = x + 6 }
                 end
             end
-            p = str_find(line, needle, p + 1, true)
+            x = str_find(line, needle, x + 1, true)
         end
     end
 

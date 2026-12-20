@@ -114,14 +114,15 @@
 --- Parser implementation (can be lazy-loaded via `path`).
 --- Parsers may expose additional custom APIs via module fields.
 --- @class witch-colors.Parser : witch-colors.Source, { [string]: any }
---- @field parse?   fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil Parse a line.
---- @field pattern? witch-colors.Parser.Pattern|witch-colors.Parser.PatternCallback Static pattern(s) or a generator.
---- @field resolve? fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil Called for each pattern match.
+--- @field parse?    fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil Parse a line.
+--- @field pattern?  witch-colors.Parser.Pattern|witch-colors.Parser.PatternCallback Static pattern(s) or a generator.
+--- @field resolve?  fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil Called for each pattern match.
 
 --- Parser config entry (keyed in `config.parsers`).
 --- @generic C : table
 --- @class witch-colors.ParserSpec<C> : witch-colors.SourceSpec, witch-colors.Parser
 --- @field config? C Parser-owned options (validate before use).
+--- @field when?   string|string[]|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): boolean Per-line condition (spec-only). String/list are plain keywords; function for custom logic.
 
 -- ============================================================================
 -- Providers

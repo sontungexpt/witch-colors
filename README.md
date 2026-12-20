@@ -349,6 +349,23 @@ require("witch-colors").setup({
 })
 ```
 
+### Make a parser faster (skip unrelated lines)
+
+`when` is a cheap per-line check (string, string list, or function). If it doesn't match, the parser is skipped for that line.
+
+```lua
+require("witch-colors").setup({
+  parsers = {
+    hex = { when = { "#", "0x", "0X" } },
+    var = {
+      when = function(_, line)
+        return line:find("$", 1, true) ~= nil or line:lower():find("var", 1, true) ~= nil
+      end,
+    },
+  },
+})
+```
+
 ### Disable all parsers
 
 ```lua

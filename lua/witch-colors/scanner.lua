@@ -327,7 +327,7 @@ local function normalize_mark(mark, source, row)
     end
 
     local hl_bool_attrs = config.hl_bool_attrs
-    if next(hl_bool_attrs) ~= nil then
+    if hl_bool_attrs and next(hl_bool_attrs) ~= nil then
         local is_valid_hl_attr = require("witch-colors.renderer").is_valid_bool_hl_attr
         for k, v in pairs(hl_bool_attrs) do
             if is_valid_hl_attr(k) then
@@ -599,54 +599,75 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
         local patterns = parser.pattern
         local resolve = parser.resolve
 
+        -- rawget: when must be in setup spec (do not lazy-load module for it).
+        local when = rawget(parser, "when")
+        local when_type = type(when)
+
         local patterns_callable = type(patterns) == "function"
 
         for line_index = 1, #lines do
             local line = lines[line_index]
             local row = first_row + line_index - 1
 
-            if parse then
-                local parsed = parse(parser, line, bufnr, row)
-                if parsed then
-                    for i = 1, #parsed do
-                        local mark = parsed[i]
-                        if mark then
-                            count = count + 1
-                            marks[count] = normalize_mark(mark, parser, row)
+            local should_run = true
+            if when_type == "function" then
+                should_run = when(parser, line, bufnr, row) == true
+            elseif when_type == "table" then
+                should_run = false
+                for i = 1, #when do
+                    if str_find(line, when[i], 1, true) then
+                        should_run = true
+                        break
+                    end
+                end
+            elseif when_type == "string" then
+                should_run = str_find(line, when, 1, true) ~= nil
+            end
+
+            if should_run then
+                if parse then
+                    local parsed = parse(parser, line, bufnr, row)
+                    if parsed then
+                        for i = 1, #parsed do
+                            local mark = parsed[i]
+                            if mark then
+                                count = count + 1
+                                marks[count] = normalize_mark(mark, parser, row)
+                            end
                         end
                     end
                 end
-            end
 
-            local line_patterns, is_final = patterns, false
-            if patterns_callable then
-                --- @cast patterns function
-                line_patterns, is_final = patterns(parser, line, bufnr, row)
-                if is_final then
-                    patterns = line_patterns
-                    patterns_callable = false
+                local line_patterns, is_final = patterns, false
+                if patterns_callable then
+                    --- @cast patterns function
+                    line_patterns, is_final = patterns(parser, line, bufnr, row)
+                    if is_final then
+                        patterns = line_patterns
+                        patterns_callable = false
+                    end
                 end
-            end
-            if line_patterns then
-                --- @cast line_patterns witch-colors.Parser.Pattern
-                local matches, mcount = find_matches(line, line_patterns)
-                if matches then
-                    for i = 1, mcount do
-                        local match = matches[i]
-                        local mark
-                        if resolve then
-                            mark = resolve(parser, match, line, bufnr, row)
-                        else
-                            mark = {
-                                color = match.value,
-                                col_start = match.col_start,
-                                col_end = match.col_end,
-                            }
-                        end
+                if line_patterns then
+                    --- @cast line_patterns witch-colors.Parser.Pattern
+                    local matches, mcount = find_matches(line, line_patterns)
+                    if matches then
+                        for i = 1, mcount do
+                            local match = matches[i]
+                            local mark
+                            if resolve then
+                                mark = resolve(parser, match, line, bufnr, row)
+                            else
+                                mark = {
+                                    color = match.value,
+                                    col_start = match.col_start,
+                                    col_end = match.col_end,
+                                }
+                            end
 
-                        if mark then
-                            count = count + 1
-                            marks[count] = normalize_mark(mark, parser, row)
+                            if mark then
+                                count = count + 1
+                                marks[count] = normalize_mark(mark, parser, row)
+                            end
                         end
                     end
                 end

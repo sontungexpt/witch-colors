@@ -2,6 +2,8 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
+local DEFAULT_STAT_INTERVAL_MS = 200
+local NS_PER_MS = 1e6
 local FILE_MODE = 438 -- 0o666
 
 ---@class witch-colors.file.CacheEntry
@@ -12,6 +14,7 @@ local FILE_MODE = 438 -- 0o666
 ---@field ctime_sec integer
 ---@field ctime_nsec integer
 ---@field size integer
+---@field stat_checked_at integer
 ---@field text string
 
 ---@alias witch-colors.file.ReadCallback fun(err: string|nil, text: string|nil)
@@ -20,6 +23,7 @@ local FILE_MODE = 438 -- 0o666
 ---@class witch-colors.file.ReadOptions
 ---@field force? boolean Bypass cached content and force a fresh read.
 ---@field single? string Deduplicate pending callbacks by caller key.
+---@field stat_interval? integer Minimum interval between filesystem stat checks, in milliseconds.
 
 ---@class witch-colors.file.Waiters
 ---@field callbacks witch-colors.file.ReadCallback[]
@@ -75,6 +79,7 @@ local function make_entry(text, stat)
         mtime_nsec = mtime and mtime.nsec or 0,
         ctime_sec = ctime and ctime.sec or 0,
         ctime_nsec = ctime and ctime.nsec or 0,
+        stat_checked_at = uv.hrtime(),
         text = text,
     }
 end
@@ -132,20 +137,31 @@ local function settle(path, text, stat)
     end
 end
 
----Return a cached entry only when its stat identity matches.
+---Return cached content when its stat identity is trusted.
 ---@param path string
----@param stat table|nil
+---@param stat_interval integer Interval in nanoseconds.
 ---@return witch-colors.file.CacheEntry|nil
-local function lookup(path, stat)
+local function lookup(path, stat_interval)
     local entry = cache[path]
+    if not entry then
+        return
+    end
 
-    if entry and stat and same_identity(entry, stat) then
+    local now = uv.hrtime()
+
+    -- Trust cached identity until the next stat check is due.
+    if now - entry.stat_checked_at < stat_interval then
         return entry
     end
 
-    if entry then
-        settle(path, nil, stat)
+    local stat = uv.fs_stat(path)
+
+    if stat and same_identity(entry, stat) then
+        entry.stat_checked_at = now
+        return entry
     end
+
+    settle(path, nil, stat)
 end
 
 -- -----------------------------------------------------------------------------
@@ -208,7 +224,6 @@ local function read_async_raw(path, done)
             local function finish(read_err, text)
                 uv.fs_close(fd, function(close_err)
                     local final_err = read_err or close_err
-
                     done(final_err, final_err and nil or text, stat)
                 end)
             end
@@ -246,7 +261,7 @@ end
 ---@param key string|nil
 ---@return boolean added
 local function add_waiter(waiters, cb, key)
-    if key then
+    if key ~= nil then
         if waiters.single[key] then
             return false
         end
@@ -273,21 +288,52 @@ local function notify_waiters(waiters, err, text)
 end
 
 -- -----------------------------------------------------------------------------
+-- Options
+-- -----------------------------------------------------------------------------
+
+---Validate options and convert the stat interval to nanoseconds.
+---@param opts? witch-colors.file.ReadOptions
+---@return integer
+local function get_stat_interval(opts)
+    assert(opts == nil or type(opts) == "table", "file: opts must be a table")
+
+    local interval = opts and opts.stat_interval
+
+    if interval == nil then
+        interval = DEFAULT_STAT_INTERVAL_MS
+    end
+
+    assert(
+        type(interval) == "number"
+            and interval >= 0
+            and interval % 1 == 0
+            and interval < math.huge,
+        "file: stat_interval must be a non-negative integer"
+    )
+
+    return interval * NS_PER_MS
+end
+
+-- -----------------------------------------------------------------------------
 -- Public reads
 -- -----------------------------------------------------------------------------
 
 ---Read a file synchronously.
 ---
----Returns cached content when its stat identity matches.
----`force=true` bypasses the cache and performs a fresh read.
+---Behavior:
+--- - Returns cached content when its stat identity is trusted.
+--- - `stat_interval` controls how often filesystem metadata is checked.
+--- - Defaults to 0, checking filesystem metadata on every cache lookup.
+--- - `force=true` bypasses the cache and performs a fresh read.
 ---@param path string
 ---@param opts? witch-colors.file.ReadOptions
 ---@return string|nil text
 ---@return string|nil err
 function M.read(path, opts)
+    local stat_interval = get_stat_interval(opts)
+
     if not (opts and opts.force) then
-        local stat = uv.fs_stat(path)
-        local hit = lookup(path, stat)
+        local hit = lookup(path, stat_interval)
 
         if hit then
             return hit.text
@@ -305,6 +351,8 @@ end
 ---
 ---Behavior:
 --- - Returns cached content immediately unless `force=true`.
+--- - `stat_interval` controls the minimum interval between filesystem stat checks.
+--- - Defaults to 0, checking filesystem metadata on every cache lookup.
 --- - Concurrent reads of the same path share one filesystem read.
 --- - `single` deduplicates callbacks by caller key.
 --- - Callbacks without a key are always appended.
@@ -314,9 +362,10 @@ end
 ---@param opts? witch-colors.file.ReadOptions
 ---@return boolean started_new_read
 function M.read_async(path, cb, opts)
+    local stat_interval = get_stat_interval(opts)
+
     if not (opts and opts.force) then
-        local stat = uv.fs_stat(path)
-        local hit = lookup(path, stat)
+        local hit = lookup(path, stat_interval)
 
         if hit then
             cb(nil, hit.text)
