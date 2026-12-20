@@ -75,7 +75,9 @@ Open a file with colors and they will be highlighted automatically.
 
 ### Default config
 
-Defaults below match `lua/witch-colors/config.lua`. You only need to include the keys you want to change.
+You don't need to copy this. `setup({})` already uses these defaults.
+<details>
+<summary>Show full default config (reference)</summary>
 
 ```lua
 local CSS_PREPROCESSOR_FILETYPES = { scss = true, sass = true, less = true, stylus = true }
@@ -236,6 +238,7 @@ require("witch-colors").setup({
   },
 })
 ```
+</details>
 
 > **Updating config:** include only the keys you want to change. Nested tables are merged; lists are replaced, not appended.
 

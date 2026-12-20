@@ -662,6 +662,7 @@ function M.enable(bufnr)
 
         api.nvim_create_autocmd({
             "BufWinEnter",
+            "WinEnter",
             "WinScrolled",
             "TabEnter",
         }, {
@@ -674,7 +675,8 @@ function M.enable(bufnr)
                 elseif event == "TabEnter" then
                     schedule_tab_windows()
                 else
-                    -- BufWinEnter: the current window has just displayed a buffer.
+                    -- BufWinEnter/WinEnter: buffer shown in a window or window focused.
+                    -- Refresh the current window's visible range.
                     schedule_window(api.nvim_get_current_win())
                 end
             end,

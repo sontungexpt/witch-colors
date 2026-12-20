@@ -1,14 +1,9 @@
---- Shared utilities for color parsers.
+---@brief Shared utilities for color parsers.
 ---
---- Provides:
---- - `BYTE`: common ASCII/byte constants
---- - `is_space` / `is_alpha` / `skip_space`: CSS whitespace helpers
---- - `create_buffer_scan()`: per-buffer changedtick-cached scan helper
---- - `parse_number()` / `parse_alpha()`: numeric token parsers
---- - `match_modern_color_parts()` / `match_legacy_color_parts()`: extract
----   3 channel tokens + an optional alpha token from a color-function body
+---Provides byte constants, whitespace helpers, changedtick-based buffer scan
+---caching, number/alpha parsers, and color-function body matchers.
 
-local require, setmetatable = require, setmetatable
+local require, setmetatable, getmetatable = require, setmetatable, getmetatable
 local str_match = string.match
 
 local M = {}

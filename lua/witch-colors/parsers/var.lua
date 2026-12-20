@@ -89,9 +89,12 @@ local color_parsers = {
 local M = {}
 
 local PARSER_TAG = "witch-colors.parsers.var"
+local READ_OPTS = { single = PARSER_TAG }
 
 -- Wait this long after the last edit before loading imported sources.
 local FETCH_DEBOUNCE_MS = 150
+-- Allow retrying import fetch for the same scan after this interval.
+local FETCH_RETRY_NS = 3 * 1e9
 
 local CSS_VAR_PATTERN = "[vV][aA][rR]%(%s*(%-%-[%w_-]+)%s*[,)]"
 local SASS_VAR_PATTERN = "(%$[%a_][%w_-]*)"
@@ -142,8 +145,6 @@ local net = lazy_require("witch-colors.util.net", function(m)
     m.register_derived(url_cache)
 end)
 
---- @module "witch-colors.util.debounce"
-local debounce = lazy_require("witch-colors.util.debounce")
 
 local buffer_scan = util.create_buffer_scan()
 
@@ -725,58 +726,36 @@ local function fetch_import_tree(bufnr, imports, base, seen)
             seen[target] = true
 
             local cache = is_url and url_cache or file_cache
-            local cached = cache[target]
             local nested_base = is_url and target or vim.fs.dirname(target)
 
-            if cached then
-                -- A cached source may still have imports that have not
-                -- been traversed in the current dependency traversal.
-                fetch_import_tree(bufnr, cached.imports, nested_base, seen)
-            elseif is_url then
+            local function on_source(text)
+                local entry = cache[target]
+
+                -- util.file/net invalidate derived caches when source changes.
+                if not entry then
+                    local vars, nested_imports = parse_source(text)
+                    entry = { vars = vars, imports = nested_imports }
+                    cache[target] = entry
+                    lifecycle.invalidate(bufnr)
+                end
+
+                fetch_import_tree(bufnr, entry.imports, nested_base, seen)
+            end
+
+            if is_url then
                 net.read_async(target, function(body)
                     if type(body) ~= "string" then
                         return
                     end
-
-                    -- Another request may have populated the cache first.
-                    local entry = url_cache[target]
-
-                    if not entry then
-                        local vars, nested_imports = parse_source(body)
-
-                        entry = {
-                            vars = vars,
-                            imports = nested_imports,
-                        }
-
-                        url_cache[target] = entry
-                        lifecycle.invalidate(bufnr)
-                    end
-
-                    fetch_import_tree(bufnr, entry.imports, target, seen)
-                end, { single = PARSER_TAG })
+                    on_source(body)
+                end, READ_OPTS)
             else
                 file.read_async(target, function(err, text)
                     if err or type(text) ~= "string" then
                         return
                     end
-
-                    local entry = file_cache[target]
-
-                    if not entry then
-                        local vars, nested_imports = parse_source(text)
-
-                        entry = {
-                            vars = vars,
-                            imports = nested_imports,
-                        }
-
-                        file_cache[target] = entry
-                        lifecycle.invalidate(bufnr)
-                    end
-
-                    fetch_import_tree(bufnr, entry.imports, vim.fs.dirname(target), seen)
-                end, { single = PARSER_TAG })
+                    on_source(text)
+                end, READ_OPTS)
             end
         end
     end
@@ -789,34 +768,38 @@ end
 ---Debounced per buffer: runs once, with the latest scan, after edits settle.
 ---Pending work is cancelled automatically when the buffer is wiped.
 ---@type fun(bufnr: integer, scan: witch-colors.parsers.Var.Scan)
-local fetch_imports_for_buffer = debounce.keyed(function(bufnr, scan)
-    if not api.nvim_buf_is_valid(bufnr) then
-        return
-    end
+local fetch_imports_for_buffer
+fetch_imports_for_buffer = function(bufnr, scan)
+    fetch_imports_for_buffer = require("witch-colors.util.debounce").keyed(function(bufnr, scan)
+        if not api.nvim_buf_is_valid(bufnr) then
+            return
+        end
 
-    local name = api.nvim_buf_get_name(bufnr)
-    local base = name ~= "" and vim.fs.dirname(name) or nil
-    local seen = name ~= "" and { [name] = true } or {}
+        local name = api.nvim_buf_get_name(bufnr)
+        local base = name ~= "" and vim.fs.dirname(name) or nil
+        local seen = name ~= "" and { [name] = true } or {}
 
-    fetch_import_tree(bufnr, scan.imports, base, seen)
-end, FETCH_DEBOUNCE_MS, { buffer = true })
+        fetch_import_tree(bufnr, scan.imports, base, seen)
+    end, FETCH_DEBOUNCE_MS, { buffer = true })
 
--- Scans that already requested an import fetch. Weak keys: freed with the scan.
----@type table<witch-colors.parsers.Var.Scan, true>
-local imports_fetch_requested = setmetatable({}, { __mode = "k" })
+    fetch_imports_for_buffer(bufnr, scan)
+end
 
----Request an import fetch, at most once per buffer scan.
+local REQUESTED = {}
+
+---Request an import fetch, throttled per scan.
 ---
----Many matches in one render share the same scan, so only the first call
----schedules work.
+---Many matches in one render share the same scan, so this avoids repeated
+---scheduling; it still allows retry after FETCH_RETRY_NS.
 ---@param bufnr integer
 ---@param scan witch-colors.parsers.Var.Scan
 local function request_imports_fetch(bufnr, scan)
-    if imports_fetch_requested[scan] or next(scan.imports) == nil then
+    local now = vim.uv.hrtime()
+    local last = scan[REQUESTED]
+    if last and (now - last) < FETCH_RETRY_NS then
         return
     end
-
-    imports_fetch_requested[scan] = true
+    scan[REQUESTED] = now
     fetch_imports_for_buffer(bufnr, scan)
 end
 

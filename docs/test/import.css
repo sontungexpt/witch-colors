@@ -1,6 +1,12 @@
 /* Imported vars (local @import) and also used for HTTP import test */
 :root {
+  --imported2: #facc15;
   --imported: #22c55e;
+  --imported3: #ffffff;
+  --imported5: #ffffff;
+  --imported9: #ffffff;
+  --imported4: #ffffff;
+  --imported8: #ffffff;
   --imported-alpha: rgba(34, 197, 94, 0.4);
 
   --http-brand: #1e90ff;

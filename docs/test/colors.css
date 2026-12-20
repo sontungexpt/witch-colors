@@ -29,6 +29,10 @@
 }
 
 .card {
+  fill: var(--imported4);
+  fill: var(--imported9);
+  fill: var(--imported8);
+  fill: var(--imported5);
   fill: var(--test22);
   fill: var(--test20);
   fill: var(--test19);
@@ -38,6 +42,8 @@
   fill: var(--test10);
   fill: var(--test9);
   fill: var(--test);
+  fill: var(--imported2);
+  fill: var(--imported3);
   color: #fff; /* short hex (enable hex.config.short) */
   background: #112233;
   border-color: #112233aa;
