@@ -991,7 +991,18 @@ function M.resolve(_, match, line, bufnr)
             col_end = col_end + close_pos - comma_pos
         end
     else
-        -- Sass variable usage has no CSS fallback semantics.
+        -- Sass variable declarations are already previewed by their values.
+        -- Keep them in the variable cache, but do not decorate their names.
+        --
+        ---Examples:
+        ---   $brand: #ff6600;  -> true
+        ---   $brand : red;     -> true
+        ---   background: $brand; -> false
+        ---   #{$brand}         -> false
+        local pos = skip_space(line, match.col_start + #var_name + 1)
+        if str_byte(line, pos) == BYTE.COLON then
+            return nil
+        end
         color = lookup_variable(bufnr, var_name)
     end
 
