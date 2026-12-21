@@ -1,7 +1,7 @@
 ---@version JIT
 
 local common = require("witch-colors.util.convert.common")
-local to_rgb_marked = common.to_rgb_marked
+local rgba01_to_marked = common.rgba01_to_marked
 local linear_to_srgb = common.linear_to_srgb
 local pi, cos, sin = math.pi, math.cos, math.sin
 
@@ -16,9 +16,9 @@ local kappa = 903.2962962
 local epsilon = 0.0088564516
 
 ---Maximum chroma for lightness/hue (no table allocations).
----@param L number
----@param h number
----@return number
+---@param L number Lightness (0..100)
+---@param h number Hue in degrees
+---@return number max_c Maximum chroma value
 local function max_chroma_for_lh(L, h)
 	local hrad = h / 360 * pi * 2
 	local sin_h = sin(hrad)
@@ -51,12 +51,12 @@ local function max_chroma_for_lh(L, h)
 end
 
 ---Convert HSLuv to LCHuv.
----@param L number
----@param S number
----@param H number
----@return number L
----@return number C
----@return number H
+---@param L number Lightness (0..100)
+---@param S number Saturation (0..100)
+---@param H number Hue in degrees
+---@return number L Lightness (LCHuv)
+---@return number C Chroma (LCHuv)
+---@return number H Hue in degrees
 local function hsluv_to_lch(L, S, H)
 	if L > 99.9999999 then return 100, 0, H end
 	if L < 0.00000001 then return 0, 0, H end
@@ -65,24 +65,24 @@ local function hsluv_to_lch(L, S, H)
 end
 
 ---Convert LCHuv to Luv.
----@param L number
----@param C number
----@param H number
----@return number L
----@return number U
----@return number V
+---@param L number Lightness
+---@param C number Chroma
+---@param H number Hue in degrees
+---@return number L Lightness (Luv)
+---@return number U U coordinate
+---@return number V V coordinate
 local function lch_to_luv(L, C, H)
 	local hrad = H / 360 * 2 * pi
 	return L, cos(hrad) * C, sin(hrad) * C
 end
 
 ---Convert Luv to XYZ.
----@param L number
----@param U number
----@param V number
----@return number x
----@return number y
----@return number z
+---@param L number Lightness (Luv)
+---@param U number U coordinate
+---@param V number V coordinate
+---@return number x X channel
+---@return number y Y channel
+---@return number z Z channel
 local function luv_to_xyz(L, U, V)
 	if L == 0 then return 0, 0, 0 end
 	local varU = U / (13 * L) + 0.19783000664283
@@ -95,12 +95,12 @@ local function luv_to_xyz(L, U, V)
 end
 
 ---Convert XYZ to linear sRGB and apply gamma.
----@param x number
----@param y number
----@param z number
----@return number r
----@return number g
----@return number b
+---@param x number X channel
+---@param y number Y channel
+---@param z number Z channel
+---@return number r Red channel (sRGB, 0..1)
+---@return number g Green channel (sRGB, 0..1)
+---@return number b Blue channel (sRGB, 0..1)
 local function xyz_to_srgb(x, y, z)
 	local r = x * m[1][1] + y * m[1][2] + z * m[1][3]
 	local g = x * m[2][1] + y * m[2][2] + z * m[2][3]
@@ -108,18 +108,18 @@ local function xyz_to_srgb(x, y, z)
 	return linear_to_srgb(r), linear_to_srgb(g), linear_to_srgb(b)
 end
 
----Convert HSLuv to marked RGB.
----@param h number Hue (0..360)
+---Convert HSLuv to marked RGB/ARGB.
+---@param h number Hue in degrees (0..360)
 ---@param s number Saturation (0..100)
 ---@param l number Lightness (0..100)
----@param alpha? number Alpha in 0..1
----@return integer
+---@param alpha? number Alpha in 0..1 (nil = opaque)
+---@return integer color Marked RGB/ARGB integer
 function M.hsluv_to_marked(h, s, l, alpha)
 	local L, C, H = hsluv_to_lch(l, s, h)
 	local L2, U, V = lch_to_luv(L, C, H)
 	local x, y, z = luv_to_xyz(L2, U, V)
 	local r, g, b = xyz_to_srgb(x, y, z)
-	return to_rgb_marked(r, g, b, alpha)
+	return rgba01_to_marked(r, g, b, alpha)
 end
 
 return M

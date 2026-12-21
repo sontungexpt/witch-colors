@@ -1,0 +1,44 @@
+/* Tailwind v4 (CSS-first) manual test
+ * Open this file with witch-colors enabled.
+ * EXPECT: colors below resolve from @theme / built-in palette as noted.
+ */
+
+@import "tailwindcss";
+
+@theme {
+  /* Custom colors (should resolve) */
+  --color-mint-500: oklch(0.72 0.11 178);
+  --color-brand: #ff5500;
+  --color-card: #112233;
+
+  /* Namespace reset (should suppress built-in lime-* scale) */
+  --color-lime-*: initial;
+
+  /* Non-color token (should be ignored by color parser) */
+  --spacing-72: 18rem;
+}
+
+/* EXPECT: resolve to @theme values */
+.bg-mint-500 {}
+.text-brand {}
+.border-card {}
+
+/* EXPECT: resolve to built-in Tailwind palette */
+.bg-red-500 {}
+.text-sky-300 {}
+
+/* EXPECT: NOT resolve (lime scale was reset by --color-lime-*: initial) */
+.bg-lime-500 {}
+.text-lime-400 {}
+
+/* EXPECT: var() values resolve via Tailwind v4 --color-* lookup */
+.theme-vars {
+  color: var(--color-mint-500);
+  background: var(--color-brand);
+  border-color: var(--color-card);
+}
+
+/* EXPECT: non-color var should not be treated as a color */
+.spacing-vars {
+  margin: var(--spacing-72);
+}

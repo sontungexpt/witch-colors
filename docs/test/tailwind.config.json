@@ -1,0 +1,13 @@
+{
+  "theme": {
+    "extend": {
+      "colors": {
+        "brandjson": "#3366ff",
+        "panel": {
+          "DEFAULT": "#222222",
+          "light": "#eeeeee"
+        }
+      }
+    }
+  }
+}

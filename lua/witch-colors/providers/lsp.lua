@@ -1,6 +1,11 @@
 local api = vim.api
-local lifecycle = require("witch-colors.lifecycle")
-local to_rgb_marked = require("witch-colors.util.convert.common").to_rgb_marked
+local tbl_move = table.move or function(src, first, last, dest, out)
+    out = out or src
+    for i = first, last do
+        out[dest + i - first] = src[i]
+    end
+    return out
+end
 
 --- @type witch-colors.Provider
 local M = {}
@@ -10,7 +15,7 @@ local AUGROUP = "witch-colors.providers.lsp"
 --- @type integer|nil
 local augroup = nil
 
---- @class witch-colors.providers.lsp.Cache
+--- @class(private) witch-colors.providers.lsp.Cache
 --- @field marks witch-colors.RowColorMark[]
 --- @field tick integer
 --- @field pending boolean
@@ -19,17 +24,19 @@ local augroup = nil
 --- @type table<integer, witch-colors.providers.lsp.Cache>
 local cache = {}
 
----Convert LSP position to buffer byte column.
----@param bufnr integer
----@param pos lsp.Position
----@param encoding string
----@return integer
+---Convert an LSP position character offset to a buffer byte column.
+---@param bufnr integer Buffer handle
+---@param pos lsp.Position LSP position (`line`, `character`)
+---@param encoding string LSP position encoding ("utf-8"|"utf-16"|"utf-32")
+---@return integer col Byte index in the line
 local function col(bufnr, pos, encoding)
-    local ok, byte = pcall(vim.lsp.util._get_line_byte_from_position, bufnr, pos, encoding)
-    if ok and type(byte) == "number" then
-        return byte
+    local line = vim.api.nvim_buf_get_lines(bufnr, pos.line, pos.line + 1, false)[1] or ""
+    local char = pos.character or 0
+    if char == 0 or encoding == "utf-8" or encoding == "utf8" then
+        return char
     end
-    return pos.character or 0
+    -- Neovim 0.10+/0.13: convert UTF character index to byte index.
+    return vim.str_byteindex(line, encoding, char, false)
 end
 
 ---Convert LSP documentColor result to row marks.
@@ -43,6 +50,8 @@ local function make_marks(bufnr, result, encoding)
     local marks = {}
     local n = 0
 
+    --- Lazy require when needed.
+    local rgba01_to_marked = require("witch-colors.util.convert.common").rgba01_to_marked
     for _, item in ipairs(result) do
         local color = item.color
         local range = item.range
@@ -53,7 +62,7 @@ local function make_marks(bufnr, result, encoding)
                 row = row,
                 col_start = col(bufnr, range.start, encoding),
                 col_end = col(bufnr, range["end"], encoding),
-                color = to_rgb_marked(color.red or 0, color.green or 0, color.blue or 0, color.alpha),
+                color = rgba01_to_marked(color.red or 0, color.green or 0, color.blue or 0, color.alpha),
             }
         end
     end
@@ -76,10 +85,10 @@ local function request(bufnr)
     end
 
     local clients = vim.lsp.get_clients({ bufnr = bufnr, method = "textDocument/documentColor" })
-    if #clients == 0 then
+    if next(clients) == nil then
         if cache[bufnr] then
             cache[bufnr] = nil
-            lifecycle.invalidate(bufnr)
+            require("witch-colors.lifecycle").invalidate(bufnr)
         end
         return
     end
@@ -107,8 +116,8 @@ local function request(bufnr)
                 end
 
                 local marks = make_marks(bufnr, result, client.offset_encoding or "utf-16")
-                for i = 1, #marks do
-                    merged[#merged + 1] = marks[i]
+                if next(marks) ~= nil then
+                    tbl_move(marks, 1, #marks, #merged + 1, merged)
                 end
 
                 remaining = remaining - 1
@@ -119,7 +128,7 @@ local function request(bufnr)
                     entry.marks = merged
                     entry.tick = api.nvim_buf_get_changedtick(bufnr)
                     entry.pending = false
-                    lifecycle.invalidate(bufnr)
+                    require("witch-colors.lifecycle").invalidate(bufnr)
 
                     if entry.queued then
                         entry.queued = false
@@ -173,14 +182,12 @@ function M.provide(_, bufnr, first_row, last_row)
     request(bufnr)
 
     local marks = c.marks
-    local mark_count = #marks
-    if mark_count == 0 then
+    if next(marks) == nil then
         return nil
     end
 
-    local out
-    local n = 0
-    for i = 1, #mark_count do
+    local out, n = nil, 0
+    for i = 1, #marks do
         local mark = marks[i]
         if mark.row >= first_row and mark.row < last_row then
             n = n + 1

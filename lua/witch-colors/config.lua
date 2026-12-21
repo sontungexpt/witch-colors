@@ -95,76 +95,65 @@ local config = {
             config = { short = false },
         },
 
-        ---@type witch-colors.ParserSpec
         rgb = {
             path = "witch-colors.parsers.rgb",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("rgb", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         hsl = {
             path = "witch-colors.parsers.hsl",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("hsl", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         hsl_bare = {
             path = "witch-colors.parsers.hsl.bare",
             enabled = css_like_enabled,
             when = ":",
         },
 
-        ---@type witch-colors.ParserSpec
         hwb = {
             path = "witch-colors.parsers.hwb",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("hwb", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         lab = {
             path = "witch-colors.parsers.lab",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("lab", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         lch = {
             path = "witch-colors.parsers.lch",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("lch", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         oklab = {
             path = "witch-colors.parsers.oklab",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("oklab", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         oklch = {
             path = "witch-colors.parsers.oklch",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("oklch", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         hsluv = {
             path = "witch-colors.parsers.hsluv",
             enabled = css_and_js_enabled,
             when = function(_, line) return line:lower():find("hsluv", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         css_named = {
             path = "witch-colors.parsers.css-named",
             enabled = css_like_enabled,
         },
 
-        ---@type witch-colors.ParserSpec
         xcolor = {
             path = "witch-colors.parsers.xcolor",
             enabled = {
@@ -176,14 +165,12 @@ local config = {
             when = "!",
         },
 
-        ---@type witch-colors.ParserSpec
         mix = {
             path = "witch-colors.parsers.mix",
             enabled = css_preprocessor_enabled,
             when = function(_, line) return line:lower():find("mix", 1, true) ~= nil end,
         },
 
-        ---@type witch-colors.ParserSpec
         var = {
             path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
@@ -219,16 +206,13 @@ local config = {
             },
         },
 
-        ---@type witch-colors.ParserSpec
         tailwind = {
             path = "witch-colors.parsers.tailwind",
-            enabled = false,
-            -- enabled = css_and_js_enabled,
+            enabled = css_and_js_enabled,
         },
     },
 
     providers = {
-        ---@type witch-colors.ProviderSpec
         lsp = {
             path = "witch-colors.providers.lsp",
             enabled = false,

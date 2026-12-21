@@ -11,7 +11,7 @@ local function parse_color(text)
 	local color = require("witch-colors.parsers.hex").parse_color(text)
 	if not color then color = require("witch-colors.parsers.rgb").parse_color(text) end
 	if not color then color = require("witch-colors.parsers.hsl").parse_color(text) end
-	if not color then color = require("witch-colors.palette.css")[text:lower()] end
+	if not color then color = require("witch-colors.parsers.css-named.palette")[text:lower()] end
 	return color
 end
 

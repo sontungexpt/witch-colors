@@ -5,9 +5,7 @@ local str_find, str_byte, str_sub = string.find, string.byte, string.sub
 local floor = math.floor
 
 local bit = bit or require("bit")
-local bit_band = bit.band
-local bit_rshift = bit.rshift
-local bit_tohex = bit.tohex
+local bit_band, bit_rshift, bit_tohex = bit.band, bit.rshift, bit.tohex
 
 local M = {}
 
@@ -32,8 +30,8 @@ local B24 = 0x1000000
 -- ============================================================================
 
 ---Clamp to `[0, 255]` and round half-up. `NaN` becomes `0`.
----@param value number
----@return integer
+---@param value number Input channel value
+---@return integer byte Clamped/rounded byte value [0,255]
 local function clamp_byte(value)
     if not (value > 0) then return 0 end
     if value >= 255 then return 255 end
@@ -42,11 +40,11 @@ local function clamp_byte(value)
 end
 
 ---Pack byte channels. Opaque -> `0xRRGGBB`, otherwise `0x1_AARRGGBB`.
----@param r integer
----@param g integer
----@param b integer
----@param a integer
----@return witch-colors.ColorARGBMarked
+---@param r integer Red byte [0,255]
+---@param g integer Green byte [0,255]
+---@param b integer Blue byte [0,255]
+---@param a integer Alpha byte [0,255]
+---@return witch-colors.ColorARGBMarked color Marked RGB/ARGB integer
 local function pack_marked(r, g, b, a)
     if a == ALPHA_FULL then
         return r * B16 + g * B8 + b
@@ -56,29 +54,29 @@ local function pack_marked(r, g, b, a)
 end
 
 ---Format byte channels as `#RRGGBB` (letter case follows `HEX6`).
----@param r integer
----@param g integer
----@param b integer
----@return string
+---@param r integer Red byte [0,255]
+---@param g integer Green byte [0,255]
+---@param b integer Blue byte [0,255]
+---@return string hex Hex string `#RRGGBB`
 local function format_hex6(r, g, b)
     return "#" .. bit_tohex(r * B16 + g * B8 + b, HEX6)
 end
 
 ---Format byte channels as `#RRGGBBAA` (letter case follows `HEX8`).
 ---Alpha is always written, even when `FF`.
----@param r integer
----@param g integer
----@param b integer
----@param a integer
----@return string
+---@param r integer Red byte [0,255]
+---@param g integer Green byte [0,255]
+---@param b integer Blue byte [0,255]
+---@param a integer Alpha byte [0,255]
+---@return string hex Hex string `#RRGGBBAA`
 local function format_hex8(r, g, b, a)
     return "#" .. bit_tohex(r * B24 + g * B16 + b * B8 + a, HEX8)
 end
 
 ---Validate `#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` (`#` optional) without allocating.
----@param hex any
----@return integer|nil digits  `3`, `4`, `6`, or `8` (excluding `#`); `nil` if invalid.
----@return integer|nil init    `1`, or `2` when `hex` starts with `#`.
+---@param hex any Hex string input to validate
+---@return integer|nil digits `3`, `4`, `6`, or `8` (excluding `#`); `nil` if invalid
+---@return integer|nil init Start index (`1`, or `2` when input starts with `#`)
 local function scan_hex(hex)
     if type(hex) ~= "string" then
         return nil, nil
@@ -103,9 +101,9 @@ end
 
 ---Parse `#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` (`#` optional) into a plain integer.
 ---Short forms are expanded (`#abc` -> `0xAABBCC`, `#abcd` -> `0xAABBCCDD`).
----@param hex any
----@return integer|nil value   `0xRRGGBB` (6 digits) or `0xRRGGBBAA` (8 digits).
----@return integer|nil digits  `6` or `8` (normalized).
+---@param hex any Hex string input to parse
+---@return integer|nil value Parsed integer (`0xRRGGBB` or `0xRRGGBBAA`)
+---@return integer|nil digits Normalized digit count (`6` or `8`)
 local function parse_hex(hex)
     local digits, init = scan_hex(hex)
 
@@ -123,12 +121,12 @@ local function parse_hex(hex)
 end
 
 ---Split a parsed hex integer into byte channels. Alpha is `255` for 6 digits.
----@param value integer
----@param digits integer  `6` or `8`.
----@return integer r
----@return integer g
----@return integer b
----@return integer a
+---@param value integer Parsed hex integer value
+---@param digits integer Normalized hex digit count (`6` or `8`)
+---@return integer r Red byte [0,255]
+---@return integer g Green byte [0,255]
+---@return integer b Blue byte [0,255]
+---@return integer a Alpha byte [0,255]
 local function unpack_hex(value, digits)
     if digits == 6 then
         return bit_band(bit_rshift(value, 16), BYTE_MASK),
@@ -144,11 +142,11 @@ local function unpack_hex(value, digits)
 end
 
 ---Split a `ColorARGBMarked` into byte channels.
----@param color any
----@return integer|nil r  `nil` if `color` is invalid.
----@return integer|nil g
----@return integer|nil b
----@return integer|nil a
+---@param color any Color value to unpack
+---@return integer|nil r Red byte, or nil if invalid
+---@return integer|nil g Green byte, or nil if invalid
+---@return integer|nil b Blue byte, or nil if invalid
+---@return integer|nil a Alpha byte, or nil if invalid
 local function unpack_marked(color)
     if type(color) ~= "number" or color < 0 or color % 1 ~= 0 then
         return nil
@@ -174,12 +172,12 @@ local function unpack_marked(color)
 end
 
 ---Fill `out` with the channels, or create a new tuple when `out` is nil.
----@param out? witch-colors.RGBA
----@param r integer
----@param g integer
----@param b integer
----@param a integer
----@return witch-colors.RGBA
+---@param out? witch-colors.RGBA Optional destination tuple to reuse
+---@param r integer Red byte [0,255]
+---@param g integer Green byte [0,255]
+---@param b integer Blue byte [0,255]
+---@param a integer Alpha byte [0,255]
+---@return witch-colors.RGBA rgba RGBA tuple `{r,g,b,a}`
 local function fill_rgba(out, r, g, b, a)
     if out then
         out[1], out[2], out[3], out[4] = r, g, b, a
@@ -239,7 +237,7 @@ end
 ---@param g number  Green in `[0, 255]`.
 ---@param b number  Blue in `[0, 255]`.
 ---@param a number  Alpha in `[0, 255]`.
----@return witch-colors.ColorARGBMarked color
+---@return witch-colors.ColorARGBMarked color Marked RGB/ARGB color integer
 ---@nodiscard
 ---@see witch-colors.convert.rgb_to_marked
 function M.rgba_to_marked(r, g, b, a)
@@ -279,7 +277,7 @@ end
 ---@param g number|nil  Green in `[0, 1]`, default `0`.
 ---@param b number|nil  Blue in `[0, 1]`, default `0`.
 ---@param a? number     Alpha in `[0, 1]`, default `1`.
----@return witch-colors.ColorARGBMarked color
+---@return witch-colors.ColorARGBMarked color Marked RGB/ARGB color integer
 ---@nodiscard
 function M.rgbaf_to_marked(r, g, b, a)
     return pack_marked(
@@ -302,7 +300,7 @@ end
 ---@param g number|nil  Green in `[0, 1]`, default `0`.
 ---@param b number|nil  Blue in `[0, 1]`, default `0`.
 ---@param a? number     Alpha in `[0, 1]`; omit for a 6-digit result.
----@return string hex
+---@return string hex Hex color string
 ---@nodiscard
 function M.rgbaf_to_hex(r, g, b, a)
     local rb = clamp_byte((r or 0) * 255)
@@ -330,7 +328,7 @@ end
 ---M.hex_to_rgba("#F80")      --> { 255, 136, 0, 255 }
 ---M.hex_to_rgba("#F808")     --> { 255, 136, 0, 136 }
 ---```
----@param hex string
+---@param hex string Hex string input
 ---@param out? witch-colors.RGBA  Table to reuse.
 ---@return witch-colors.RGBA|nil rgba  `nil` if `hex` is invalid.
 function M.hex_to_rgba(hex, out)
@@ -357,7 +355,7 @@ end
 ---M.marked_to_rgba(0x180FF8000) --> { 255, 128, 0, 128 }
 ---M.marked_to_rgba(-1)          --> nil
 ---```
----@param color witch-colors.ColorARGBMarked
+---@param color witch-colors.ColorARGBMarked Marked RGB/ARGB color integer
 ---@param out? witch-colors.RGBA  Table to reuse.
 ---@return witch-colors.RGBA|nil rgba  `nil` if `color` is not a valid encoding.
 function M.marked_to_rgba(color, out)

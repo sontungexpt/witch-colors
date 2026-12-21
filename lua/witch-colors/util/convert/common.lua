@@ -1,9 +1,8 @@
 ---@version JIT
 
 local floor = math.floor
-local bit = bit or (pcall(require, "bit") and require("bit"))
-local bor = bit and bit.bor
-local lshift = bit and bit.lshift
+local bit = bit or require("bit")
+local bor, lshift = bit.bor, bit.lshift
 
 local M = {}
 
@@ -55,11 +54,11 @@ end
 ---@param b number Blue channel in [0, 1].
 ---@param alpha? number Alpha channel in [0, 1] (nil = opaque).
 ---@return integer color Marked color (`0xRRGGBB` or `0x1_AARRGGBB`).
-function M.to_rgb_marked(r, g, b, alpha)
+function M.rgba01_to_marked(r, g, b, alpha)
 	local R = byte01(r)
 	local G = byte01(g)
 	local B = byte01(b)
-	local a = alpha == nil and 255 or floor(clamp01(alpha) * 255 + 0.5)
+	local a = alpha == nil and 255 or floor(clamp01(alpha --[[@as number]]) * 255 + 0.5)
 	if a < 0 then a = 0 elseif a > 255 then a = 255 end
 
 	local rgb

@@ -21,7 +21,7 @@ local str_gmatch = string.gmatch
 local str_lower = string.lower
 local floor = math.floor
 
-local PALETTE = require("witch-colors.palette.css")
+local PALETTE = require("witch-colors.parsers.css-named.palette")
 local rgb_conv = require("witch-colors.util.convert.rgb")
 
 ---@class witch-colors.parsers.Xcolor : witch-colors.Parser

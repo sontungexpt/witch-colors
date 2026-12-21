@@ -55,7 +55,7 @@ end
 
 ---Create a lazy module proxy. The real module is required on first use
 ---(field access or call). Optional `on_load` runs once after require.
----@generic T
+---@generic T : table | function
 ---@param name string
 ---@param on_load? fun(mod: T)
 ---@return T
