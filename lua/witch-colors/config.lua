@@ -98,13 +98,13 @@ local config = {
         rgb = {
             path = "witch-colors.parsers.rgb",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("rgb", 1, true) ~= nil end,
+            when = { lowered = true, "rgb" },
         },
 
         hsl = {
             path = "witch-colors.parsers.hsl",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("hsl", 1, true) ~= nil end,
+            when = { lowered = true, "hsl" },
         },
 
         hsl_bare = {
@@ -116,37 +116,37 @@ local config = {
         hwb = {
             path = "witch-colors.parsers.hwb",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("hwb", 1, true) ~= nil end,
+            when = { lowered = true, "hwb" },
         },
 
         lab = {
             path = "witch-colors.parsers.lab",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("lab", 1, true) ~= nil end,
+            when = { lowered = true, "lab" },
         },
 
         lch = {
             path = "witch-colors.parsers.lch",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("lch", 1, true) ~= nil end,
+            when = { lowered = true, "lch" },
         },
 
         oklab = {
             path = "witch-colors.parsers.oklab",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("oklab", 1, true) ~= nil end,
+            when = { lowered = true, "oklab" },
         },
 
         oklch = {
             path = "witch-colors.parsers.oklch",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("oklch", 1, true) ~= nil end,
+            when = { lowered = true, "oklch" },
         },
 
         hsluv = {
             path = "witch-colors.parsers.hsluv",
             enabled = css_and_js_enabled,
-            when = function(_, line) return line:lower():find("hsluv", 1, true) ~= nil end,
+            when = { lowered = true, "hsluv" },
         },
 
         css_named = {
@@ -168,14 +168,14 @@ local config = {
         mix = {
             path = "witch-colors.parsers.mix",
             enabled = css_preprocessor_enabled,
-            when = function(_, line) return line:lower():find("mix", 1, true) ~= nil end,
+            when = { lowered = true, "mix" },
         },
 
         var = {
             path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
             render_scope = "viewport",
-            when = function(_, line) return line:find("$", 1, true) ~= nil or line:lower():find("var", 1, true) ~= nil end,
+            when = { lowered = true, "$", "var" },
         },
 
         ---@type witch-colors.ParserSpec<witch-colors.parsers.Sgr.Config>

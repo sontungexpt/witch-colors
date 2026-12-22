@@ -122,7 +122,7 @@
 --- @generic C : table
 --- @class witch-colors.ParserSpec<C> : witch-colors.SourceSpec, witch-colors.Parser
 --- @field config? C Parser-owned options (validate before use).
---- @field when?   string|string[]|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): boolean Per-line condition (spec-only). String/list are plain keywords; function for custom logic.
+--- @field when?   string|string[]|{ [integer]: string, plain?: boolean, lowered?: boolean }|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): boolean Per-line condition (spec-only). String/list are plain keywords; table list supports `plain` (default true) and `lowered` (lower subject before match).
 
 -- ============================================================================
 -- Providers

@@ -1,6 +1,6 @@
 local type, pairs, ipairs, select = type, pairs, ipairs, select
 local getmetatable, setmetatable = getmetatable, setmetatable
-local str_find, str_sub, str_byte = string.find, string.sub, string.byte
+local str_find, str_lower, str_sub, str_byte = string.find, string.lower, string.sub, string.byte
 local tbl_pack, tbl_sort, tbl_move = table.pack or vim.F.pack_len, table.sort, table.move
 local api = vim.api
 local HUGE = math.huge
@@ -592,7 +592,19 @@ end
 function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
     marks = marks or {}
     count = count or #marks
-    if not parsers then return marks, count end
+
+    local line_count = #lines
+    if not parsers or line_count == 0 then
+        return marks, count
+    end
+
+    local lowered_lines = setmetatable({}, {
+        __index = function(t, i)
+            local lowered = str_lower(lines[i])
+            t[i] = lowered
+            return lowered
+        end,
+    })
 
     for _, parser in ipairs(parsers) do
         local parse = parser.parse
@@ -603,25 +615,31 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
         local when = rawget(parser, "when")
         local when_type = type(when)
 
+        local when_count, when_lowered, when_plain = 0, false, false
+        if when_type == "table" then
+            when_count, when_lowered, when_plain = #when, when.lowered, when.plain ~= false
+        end
+
         local patterns_callable = type(patterns) == "function"
 
-        for line_index = 1, #lines do
+        for line_index = 1, line_count do
             local line = lines[line_index]
             local row = first_row + line_index - 1
 
             local should_run = true
-            if when_type == "function" then
-                should_run = when(parser, line, bufnr, row) == true
-            elseif when_type == "table" then
+            if when_count > 0 then
                 should_run = false
-                for i = 1, #when do
-                    if str_find(line, when[i], 1, true) then
+                local subject = when_lowered and lowered_lines[line_index] or line
+                for j = 1, when_count do
+                    if str_find(subject, when[j], 1, when_plain) then
                         should_run = true
                         break
                     end
                 end
+            elseif when_type == "function" then
+                should_run = when(parser, line, bufnr, row) == true
             elseif when_type == "string" then
-                should_run = str_find(line, when, 1, true) ~= nil
+                should_run = str_find(line, when, 1, when_plain) ~= nil
             end
 
             if should_run then
