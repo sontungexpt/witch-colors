@@ -1,28 +1,34 @@
---- CIE Lab parser.
+--- Parses CIE Lab color functions.
 ---
 --- Supported formats:
 ---   lab(L a b)
----   lab(L a b / A)
+---   lab(L a b / A)  (a/b may be percentages)
 ---
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.lab'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_match = string.match
-local shared = require("witch-colors.parsers.shared")
 
---- @module "witch-colors.util.convert.lab"
-local lab_converter = shared.lazy_require("witch-colors.util.convert.lab")
+local shared = require("witch-colors.parsers.shared")
+local lazy = require("witch-colors.util.lazy")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
 local parse_alpha = shared.parse_alpha
 
----@class witch-colors.parsers.Lab : witch-colors.Parser
-local M = {}
+--- @module "witch-colors.util.convert.lab"
+local lab_converter = lazy.require("witch-colors.util.convert.lab")
 
-M.pattern = { "%f[%a][lL][aA][bB](%(%s*[%+%-%d%.][^()]*%))" }
+---@class witch-colors.parsers.Lab : witch-colors.Parser
+local M = {
+    pattern = "%f[%a][lL][aA][bB](%(%s*[%+%-%d%.][^()]*%))",
+}
 
 ---Parse a CIE Lab color body.
 ---@param value string Body including parens: "(L a b / A)"

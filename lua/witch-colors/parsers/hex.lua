@@ -1,16 +1,20 @@
---- Hex color parser.
+--- Parses hexadecimal color literals.
 ---
 --- Supported formats:
----   #RRGGBB    #ff5733
----   #RRGGBBAA  #ff573380
----   0xRRGGBB   0xFF5733
----   #RGB       #f53   (config.short = true)
----   #RGBA      #f538  (config.short = true)
+---   #RRGGBB, #RRGGBBAA, 0xRRGGBB
+---   #RGB, #RGBA when config.short = true
 ---
---- Exports:
----   parse(parser, line) -> mark[]|nil
+--- API:
+---   parse(parser, line) -> marks|nil
 ---   parse_color(value) -> color|nil
-local bor = (bit or require("bit")).bor
+---
+--- @module 'witch-colors.parsers.hex'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
+
+local bit = bit or require("bit")
+local bor = bit.bor
+
 local str_byte, str_find, str_sub = string.byte, string.find, string.sub
 local tonumber, type = tonumber, type
 

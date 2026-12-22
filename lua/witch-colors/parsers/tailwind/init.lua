@@ -1,14 +1,23 @@
---- Tailwind color class parser.
---- The v3 JSON and v4 CSS backends are isolated under parsers.tailwind.*.
+--- Parses Tailwind CSS color utility classes.
+---
+--- Supported formats:
+---   bg|text|border|...-<token>[-shade][/<alpha>] (e.g. bg-red-500, text-brand/50)
+---
+--- API:
+---   pattern: string
+---   resolve(parser, match, line, bufnr) -> mark|nil
+---   get_var(bufnr, name) -> string|nil
+---
+--- @module 'witch-colors.parsers.tailwind'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
-local shared = require("witch-colors.parsers.shared")
-local lazy_require = shared.lazy_require
+local lazy = require("witch-colors.util.lazy")
 
 ---@module "witch-colors.parsers.tailwind.core"
-local core = lazy_require("witch-colors.parsers.tailwind.core")
+local core = lazy.require("witch-colors.parsers.tailwind.core")
 ---@module "witch-colors.parsers.tailwind.v3"
-local v3 = lazy_require("witch-colors.parsers.tailwind.v3")
-
+local v3 = lazy.require("witch-colors.parsers.tailwind.v3")
 local v4 = require("witch-colors.parsers.tailwind.v4")
 
 ---@class witch-colors.parsers.Tailwind : witch-colors.Parser

@@ -1,18 +1,17 @@
---- xcolor (LaTeX) parser.
+--- Parses LaTeX xcolor-style color mix expressions.
 ---
 --- Supported formats:
----   red!50
----   blue!20!black
----   red!75!green!50!blue
+---   name!percent (e.g. red!50)
+---   name!percent!name (e.g. blue!20!black), chained mixes
 ---
---- Notes:
---- - Mix syntax follows xcolor: `A!p!B` = p% A + (100-p)% B.
---- - `A!p` is shorthand for `A!p!white`.
---- - Color names use built-in CSS/xcolor-like names.
+--- API:
+---   pattern: string[]
+---   resolve(parser, match) -> mark|nil
+---   parse_color(value) -> color|nil
 ---
---- Exports:
----   pattern -> string[]
----   resolve(parser, match, line, bufnr, row) -> mark|nil
+--- @module 'witch-colors.parsers.xcolor'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 ---@version JIT
 
@@ -21,8 +20,12 @@ local str_gmatch = string.gmatch
 local str_lower = string.lower
 local floor = math.floor
 
-local PALETTE = require("witch-colors.parsers.css-named.palette")
-local rgb_conv = require("witch-colors.util.convert.rgb")
+local lazy = require("witch-colors.util.lazy")
+
+---@module "witch-colors.parsers.css-named.palette"
+local PALETTE = lazy.require("witch-colors.parsers.css-named.palette")
+--- @module "witch-colors.util.convert.rgb"
+local rgb_conv = lazy.require("witch-colors.util.convert.rgb")
 
 ---@class witch-colors.parsers.Xcolor : witch-colors.Parser
 local M = {}

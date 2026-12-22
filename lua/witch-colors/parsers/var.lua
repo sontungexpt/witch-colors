@@ -1,100 +1,40 @@
---- CSS custom property and Sass/SCSS variable usage parser.
+--- Resolves CSS custom properties and Sass/SCSS variable usages.
 ---
---- Supported cases:
----   var(--name)                     -- CSS custom property
----   var(--name, #fff)               -- literal color fallback
----   var(--name, red)                -- named color fallback
----   var(--name, rgb(255 0 0))       -- function color fallback
----   var(--name, $brand)             -- Sass variable fallback
----   var(--name, #{$brand})          -- Sass interpolation fallback
----   var(--name, var(--other))       -- nested var() fallback
----   $name                           -- Sass/SCSS variable usage
+--- Supported formats:
+---   var(--name), var(--name, <fallback>)
+---   $name (Sass/SCSS), including #{$name} interpolation in declarations
 ---
---- Resolution behavior:
----   - Resolves `--name` / `$name` independently (prefixes are not mixed).
----   - `var(--name, fallback)` uses fallback only when `--name` is missing.
----   - Declared but unsupported values are NOT treated as missing (fallback not used).
----   - Sass direct references are followed (`$a: $b; $b: #abc;`).
----   - Sass interpolation in declarations is supported (`#{$name}`).
----   - Circular Sass references return nil.
----
---- Fallback supports:
----   - Named colors, hex, and supported color functions.
----   - Direct Sass references (`$name`) in var() arguments.
----   - Nested `var()` fallbacks.
----   - Sass interpolation fallbacks (`#{$name}`).
----   - Arbitrary CSS expressions are NOT evaluated.
----
---- Resolution:
----   1. Current buffer.
----   2. Parsed file cache.
----   3. Parsed URL cache.
----
----   Imported sources are loaded asynchronously.
----   File and URL caches are shared across buffers. Lookup is therefore
----   not strictly restricted to the current buffer's import chain.
----
---- Caching:
----   - Buffer scan: shared buffer_scan (changedtick-keyed, BufWipeout-safe).
----   - File content: util.file (stat+size cache, derived invalidation).
----   - URL content: util.net (content cache, derived invalidation).
----   - Import fetch: debounced per buffer, once per buffer scan.
----
---- Notes:
----   - Lightweight static resolution, not a complete CSS cascade or
----     Sass module resolution implementation.
----   - @use namespaces and @forward visibility rules are not evaluated.
----   - CSS inheritance and computed-value-time variable resolution
----     are not implemented.
----   - Import discovery is pattern-based and does not validate filetypes.
----   - CSS comments and strings are not fully parsed by the source scanner.
----
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string[]
 ---   resolve(parser, match, line, bufnr, row) -> mark|nil
+---
+--- @module 'witch-colors.parsers.var'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local require = require
-local api = vim.api
-local uv = vim.uv or vim.loop
-local hrtime = uv.hrtime
-local trim = vim.trim
+local api, uv = vim.api, vim.uv or vim.loop
+local hrtime, trim = uv.hrtime, vim.trim
 
 local str_byte, str_sub, str_lower = string.byte, string.sub, string.lower
 local str_find, str_match = string.find, string.match
 
+local lazy = require("witch-colors.util.lazy")
 local util = require("witch-colors.parsers.shared")
+
 local BYTE = util.BYTE
-local lazy_require = util.lazy_require
 local is_alpha, skip_space = util.is_alpha, util.skip_space
 
-local rgb = require("witch-colors.parsers.rgb")
-local hsl = require("witch-colors.parsers.hsl")
-local hex = require("witch-colors.parsers.hex")
-local css_named = require("witch-colors.parsers.css-named")
-local color_parsers = {
-    rgb = rgb,
-    rgba = rgb,
-    hsl = hsl,
-    hsla = hsl,
-    hwb = require("witch-colors.parsers.hwb"),
-    lab = require("witch-colors.parsers.lab"),
-    lch = require("witch-colors.parsers.lch"),
-    oklab = require("witch-colors.parsers.oklab"),
-    oklch = require("witch-colors.parsers.oklch"),
-    hsluv = require("witch-colors.parsers.hsluv"),
-}
-
----@class witch-colors.parsers.Var : witch-colors.Parser
 local M = {}
 
-local PARSER_TAG = "witch-colors.parsers.var"
+local TAG = "witch-colors.parsers.var"
 
 local FILE_READ_OPTS = {
-    single = PARSER_TAG,
+	single = TAG,
 }
 
 local URL_READ_OPTS = {
-    single = PARSER_TAG,
+	single = TAG,
 }
 
 -- Wait this long after the last edit before loading imported sources.
@@ -111,20 +51,24 @@ local DECL_PATTERN = "[;{\n]%s*([%-$][%w_-]*)%s*:%s*()"
 
 -- Supported import target formats.
 local IMPORT_TARGETS = {
-    '^%s*"([^"\n]+)"()',
-    "^%s*'([^'\n]+)'()",
-    '^%s*[uU][rR][lL]%(%s*"([^"\n]+)"%s*%)()',
-    "^%s*[uU][rR][lL]%(%s*'([^'\n]+)'%s*%)()",
-    "^%s*[uU][rR][lL]%(%s*([^%s'\")]+)%s*%)()",
+	'^%s*"([^"\n]+)"()',
+	"^%s*'([^'\n]+)'()",
+	'^%s*[uU][rR][lL]%(%s*"([^"\n]+)"%s*%)()',
+	"^%s*[uU][rR][lL]%(%s*'([^'\n]+)'%s*%)()",
+	"^%s*[uU][rR][lL]%(%s*([^%s'\")]+)%s*%)()",
 }
 
 local IMPORT_KEYWORDS = {
-    import = true,
-    use = true,
-    forward = true,
+	import = true,
+	use = true,
+	forward = true,
 }
 
 local UNRESOLVED = vim.NIL
+
+-- -----------------------------------------------------------------------------
+-- Caches
+-- -----------------------------------------------------------------------------
 
 ---@alias(private) witch-colors.parsers.Var.VarMap table<string, witch-colors.Color|string|vim.NIL>
 
@@ -141,19 +85,50 @@ local url_cache = {}
 
 local source_caches = { file_cache, url_cache }
 
+local buffer_scan = util.create_buffer_scan()
+
+-- -----------------------------------------------------------------------------
+-- Lazy dependencies
+-- -----------------------------------------------------------------------------
+
+--- @module 'witch-colors.parsers.rgb'
+local rgb = lazy.require("witch-colors.parsers.rgb")
+--- @module 'witch-colors.parsers.hsl'
+local hsl = lazy.require("witch-colors.parsers.hsl")
+--- @module 'witch-colors.parsers.hex'
+local hex = lazy.require("witch-colors.parsers.hex")
+--- @module 'witch-colors.parsers.css-named'
+local css_named = lazy.require("witch-colors.parsers.css-named")
+
+local color_parsers = {
+	rgb = rgb,
+	rgba = rgb,
+	hsl = hsl,
+	hsla = hsl,
+	--- @module 'witch-colors.parsers.hwb'
+	hwb = lazy.require("witch-colors.parsers.hwb"),
+	--- @module 'witch-colors.parsers.lab'
+	lab = lazy.require("witch-colors.parsers.lab"),
+	--- @module 'witch-colors.parsers.lch'
+	lch = lazy.require("witch-colors.parsers.lch"),
+	--- @module 'witch-colors.parsers.oklab'
+	oklab = lazy.require("witch-colors.parsers.oklab"),
+	--- @module 'witch-colors.parsers.oklch'
+	oklch = lazy.require("witch-colors.parsers.oklch"),
+	--- @module 'witch-colors.parsers.hsluv'
+	hsluv = lazy.require("witch-colors.parsers.hsluv"),
+}
+
 -- `on_load` runs once, right after the module is first required.
 --- @module "witch-colors.util.file"
-local file = lazy_require("witch-colors.util.file", function(m)
-    m.register_derived(file_cache)
+local file = lazy.require("witch-colors.util.file", function(m)
+	m.register_derived(file_cache)
 end)
 
 --- @module "witch-colors.util.net"
-local net = lazy_require("witch-colors.util.net", function(m)
-    m.register_derived(url_cache)
+local net = lazy.require("witch-colors.util.net", function(m)
+	m.register_derived(url_cache)
 end)
-
-
-local buffer_scan = util.create_buffer_scan()
 
 -- -----------------------------------------------------------------------------
 -- Declaration values
@@ -778,7 +753,7 @@ end
 ---Debounced per buffer: runs once, with the latest scan, after edits settle.
 ---Pending work is cancelled automatically when the buffer is wiped.
 ---@type fun(bufnr: integer, scan: witch-colors.parsers.Var.Scan)
-local fetch_imports_for_buffer = require("witch-colors.util.debounce").keyed(function(bufnr, scan)
+local fetch_buffer_imports = require("witch-colors.util.debounce").keyed(function(bufnr, scan)
     if not api.nvim_buf_is_valid(bufnr) then
         return
     end
@@ -796,7 +771,7 @@ end, FETCH_DEBOUNCE_MS, { buffer = true })
 ---scheduling; it still allows retry after FETCH_RETRY_NS.
 ---@param bufnr integer
 ---@param scan witch-colors.parsers.Var.Scan
-local function request_imports_fetch(bufnr, scan)
+local function schedule_import_fetch(bufnr, scan)
     if next(scan.imports) == nil then
         return
     end
@@ -809,7 +784,7 @@ local function request_imports_fetch(bufnr, scan)
     end
 
     scan.fetched_at = now
-    fetch_imports_for_buffer(bufnr, scan)
+    fetch_buffer_imports(bufnr, scan)
 end
 
 -- -----------------------------------------------------------------------------
@@ -837,7 +812,7 @@ local function lookup_variable(bufnr, var_name)
     local vars = scan.vars
 
     -- Load imported sources in the background (debounced, once per scan).
-    request_imports_fetch(bufnr, scan)
+    schedule_import_fetch(bufnr, scan)
 
     local seen
     local found = false
@@ -1016,5 +991,4 @@ function M.resolve(_, match, line, bufnr)
         col_end = col_end,
     }
 end
-
 return M

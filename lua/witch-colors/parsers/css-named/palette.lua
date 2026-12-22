@@ -1,3 +1,15 @@
+--- CSS named color palette data.
+---
+--- Supported formats:
+---   Lowercase name -> 0xRRGGBB integer (e.g. red = 0xFF0000)
+---
+--- API:
+---   table<string, integer> palette map
+---
+--- @module 'witch-colors.parsers.css-named.palette'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
+
 return {
     lightsalmon = 0xFFA07A,
     salmon = 0xFA8072,

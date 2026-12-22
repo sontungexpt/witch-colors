@@ -1,20 +1,26 @@
---- CSS named color parser.
+--- Parses CSS named color identifiers (case-insensitive).
 ---
 --- Supported formats:
----   red  rebeccapurple  RebeccaPurple (case-insensitive)
+---   red, rebeccapurple, RebeccaPurple (whole-word matches only)
 ---
---- A name must be a whole word: no letter, digit, "_" or "-" on either side.
----
---- Exports:
+--- API:
 ---   parse(parser, line) -> marks|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.css-named'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
-local bor = (bit or require("bit")).bor
+local bit = bit or require("bit")
+local bor = bit.bor
+
 local str_byte, str_sub, str_lower = string.byte, string.sub, string.lower
+
 local shared = require("witch-colors.parsers.shared")
+local lazy = require("witch-colors.util.lazy")
 
 ---@module "witch-colors.parsers.css-named.palette"
-local PALETTE = shared.lazy_require("witch-colors.parsers.css-named.palette")
+local PALETTE = lazy.require("witch-colors.parsers.css-named.palette")
 
 ---@class witch-colors.parsers.CssNamed : witch-colors.Parser
 local M = {}

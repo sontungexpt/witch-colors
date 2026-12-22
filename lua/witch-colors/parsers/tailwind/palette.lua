@@ -1,3 +1,15 @@
+--- Default Tailwind color palette data.
+---
+--- Supported formats:
+---   Token -> 0xRRGGBB (e.g. "red-500" = 0xEF4444, "black" = 0x000000)
+---
+--- API:
+---   table<string, integer> palette map
+---
+--- @module 'witch-colors.parsers.tailwind.palette'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
+
 return {
     black = 0x000000,
     white = 0xFFFFFF,

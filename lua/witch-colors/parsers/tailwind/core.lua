@@ -1,12 +1,27 @@
---- Shared Tailwind utility-class resolution and palette operations.
+--- Shared Tailwind class resolution and palette utilities.
+---
+--- Supported formats:
+---   Utility classes: <utility>-<color>[-shade][/<alpha>] (e.g. bg-red-500, text-sky-300/80)
+---
+--- API:
+---   project_root(dir)
+---   create_buffer_scan(recheck_ns)
+---   new_palette(), reset(palette,prefix), merge(dst,src)
+---   resolve(palette, match, line) -> mark|nil
+---
+--- @module 'witch-colors.parsers.tailwind.core'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
+local vim = vim
 local api, uv, fs = vim.api, vim.uv or vim.loop, vim.fs
-local startswith = vim.startswith
+
 local shared = require("witch-colors.parsers.shared")
-local lazy_require, BYTE = shared.lazy_require, shared.BYTE
+local lazy = require("witch-colors.util.lazy")
+local BYTE = shared.BYTE
 
 ---@module "witch-colors.parsers.tailwind.palette"
-local PALETTE = lazy_require("witch-colors.parsers.tailwind.palette")
+local PALETTE = lazy.require("witch-colors.parsers.tailwind.palette")
 
 local M = {}
 
@@ -84,7 +99,7 @@ M.EMPTY_PALETTE = M.new_palette()
 function M.reset(palette, prefix)
     palette.reset_prefixes[prefix] = true
     for key in pairs(palette.colors) do
-        if startswith(key, prefix) then palette.colors[key] = nil end
+        if vim.startswith(key, prefix) then palette.colors[key] = nil end
     end
 end
 
@@ -95,7 +110,7 @@ end
 local function is_reset(palette, key)
     local resets = palette.reset_prefixes
     for prefix in pairs(resets) do
-        if startswith(key, prefix) then
+        if vim.startswith(key, prefix) then
             return true
         end
     end

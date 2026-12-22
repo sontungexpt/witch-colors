@@ -69,6 +69,7 @@ local HL_ATTR_BITS = {
     blink = 17,
     altfont = 18,
 }
+
 local HL_MAX_COLOR_BIT = 2
 local HL_MAX_NON_BOOL_BIT = 3
 local HL_FG_MASK = lshift(1, 0)
@@ -87,9 +88,6 @@ M.is_valid_bool_hl_attr = function(att)
     local b = HL_ATTR_BITS[att]
     return b and b > HL_MAX_NON_BOOL_BIT
 end
-
-
-
 
 --- @type witch-colors.RenderScope
 local DEFAULT_SCOPE = "changed"
@@ -123,7 +121,6 @@ local group_cache = {}
 local rgb_cache = {}
 
 api.nvim_create_autocmd("ColorScheme", {
-    group = api.nvim_create_augroup("witch-colors.renderer.colorscheme", { clear = true }),
     callback = function()
         group_cache = {}
         rgb_cache = {}

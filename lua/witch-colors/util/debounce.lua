@@ -1,15 +1,21 @@
-local uv = vim.uv or vim.loop
-local api = vim.api
-local pack, unpack = vim.F.pack_len, vim.F.unpack_len
+local uv, api = vim.uv or vim.loop, vim.api
+local tbl_unpack = table.unpack or vim.F.unpack_len
+local tbl_pack = table.pack or vim.F.pack_len
 
 local M = {}
 
+---@type any
 local SINGLE_KEY = {}
 
----@type table<function, { timers: table, keyed: boolean }>
+---@class (private) witch-colors.util.debounce.State
+---@field timers table<any, uv.uv_timer_t>
+---@field keyed boolean
+
+---@type table<function, witch-colors.util.debounce.State>
 local debouncers = setmetatable({}, { __mode = "k" })
 
----@type table<table, boolean>
+---Map of timer tables (per debounced function) to `true` for buffer-bound keyed debouncers.
+---@type table<table<any, uv.uv_timer_t>, boolean>
 local buffer_timers = setmetatable({}, { __mode = "k" })
 
 local wipeout_registered = false
@@ -31,10 +37,12 @@ local function create(fn, delay, keyed, buffer)
         "debounce: delay must be a non-negative integer"
     )
 
+    ---@type table<any, uv.uv_timer_t>
     local timers = {}
 
+    ---@param ... any
     local function debounced(...)
-        local args = pack(...)
+        local args = tbl_pack(...)
         local key = SINGLE_KEY
 
         if keyed then
@@ -61,7 +69,7 @@ local function create(fn, delay, keyed, buffer)
             timers[key] = nil
             timer:close()
 
-            fn(unpack(args))
+            fn(tbl_unpack(args))
         end))
     end
 
@@ -77,7 +85,6 @@ local function create(fn, delay, keyed, buffer)
             wipeout_registered = true
 
             api.nvim_create_autocmd("BufWipeout", {
-                group = api.nvim_create_augroup("witch-colors.util.debounce.bufwipeout", { clear = true }),
                 callback = function(ev)
                     for active in pairs(buffer_timers) do
                         local timer = active[ev.buf]

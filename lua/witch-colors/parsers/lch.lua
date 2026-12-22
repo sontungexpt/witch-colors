@@ -1,28 +1,35 @@
---- CIE LCH parser.
+--- Parses CIE LCH color functions.
 ---
 --- Supported formats:
 ---   lch(L C H)
----   lch(L C H / A)
+---   lch(L C H / A)  (C may be percentage)
 ---
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.lch'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_match = string.match
-local shared = require("witch-colors.parsers.shared")
 
---- @module "witch-colors.util.convert.lab"
-local lch_converter = shared.lazy_require("witch-colors.util.convert.lab")
+local shared = require("witch-colors.parsers.shared")
+local lazy = require("witch-colors.util.lazy")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
 local parse_alpha = shared.parse_alpha
 
----@class witch-colors.parsers.Lch : witch-colors.Parser
-local M = {}
+--- @module "witch-colors.util.convert.lab"
+local lch_converter = lazy.require("witch-colors.util.convert.lab")
 
-M.pattern = { "%f[%a][lL][cC][hH](%(%s*[%+%-%d%.][^()]*%))" }
+---@class witch-colors.parsers.Lch : witch-colors.Parser
+local M = {
+    pattern = "%f[%a][lL][cC][hH](%(%s*[%+%-%d%.][^()]*%))",
+}
+
 
 ---Parse a CIE LCH color body.
 ---@param value string Body including parens: "(L C H / A)"

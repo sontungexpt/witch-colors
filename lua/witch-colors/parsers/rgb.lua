@@ -1,37 +1,36 @@
---- RGB/RGBA parser.
+--- Parses CSS rgb()/rgba() color functions.
 ---
 --- Supported formats:
----   rgb(255, 0, 0)
----   rgba(255, 0, 0, 0.5)
----   rgb(255 0 0 / 50%)
----   rgb(100% 0% 0%)
+---   rgb(R, G, B), rgba(R, G, B, A)  (legacy comma syntax)
+---   rgb(R G B / A), rgb(R% G% B% / A%) (modern space syntax)
 ---
---- Notes:
---- - Legacy comma syntax: channels must use the same unit type (all numbers or all %).
---- - Modern space syntax: channels may mix number/%; alpha uses `/`.
----
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.rgb'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_find = string.find
 local str_match = string.match
 
 local shared = require("witch-colors.parsers.shared")
-
---- @module "witch-colors.util.convert.rgb"
-local rgb_converter = shared.lazy_require("witch-colors.util.convert.rgb")
+local lazy = require("witch-colors.util.lazy")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local match_legacy_color_parts = shared.match_legacy_color_parts
 local parse_number = shared.parse_number
 local parse_alpha = shared.parse_alpha
 
----@class witch-colors.parsers.Rgb : witch-colors.Parser
-local M = {}
+--- @module "witch-colors.util.convert.rgb"
+local rgb_converter = lazy.require("witch-colors.util.convert.rgb")
 
-M.pattern = { "%f[%a][rR][gG][bB][aA]?(%b())" }
+---@class witch-colors.parsers.Rgb : witch-colors.Parser
+local M = {
+    pattern = "%f[%a][rR][gG][bB][aA]?(%b())",
+}
 
 ---Parse an RGB/RGBA color body.
 ---@param value string Body including parens

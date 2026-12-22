@@ -1,22 +1,27 @@
---- HSL/HSLA parser.
+--- Parses CSS hsl()/hsla() color functions.
 ---
 --- Supported formats:
----   hsl(120 100% 50%)
----   hsla(120, 100%, 50%, 0.5)
----   hsl(0.5turn 80% 50% / 50%)
----   hsl(none 50% 50%)
+---   hsl(H S L), hsla(H, S, L, A)
+---   hsl(H S L / A), hue units: deg|grad|rad|turn, "none" (modern syntax)
 ---
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string[]
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.hsl'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_match = string.match
 local str_find = string.find
 local str_lower = string.lower
 
 local util = require("witch-colors.parsers.shared")
-local shared = require("witch-colors.parsers.hsl.shared")
+local lazy = require("witch-colors.util.lazy")
+
+--- @module "witch-colors.parsers.hsl.shared"
+local shared = lazy.require("witch-colors.parsers.hsl.shared")
 
 local match_modern_color_parts = util.match_modern_color_parts
 local match_legacy_color_parts = util.match_legacy_color_parts

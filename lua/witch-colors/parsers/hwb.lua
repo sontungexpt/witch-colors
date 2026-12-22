@@ -1,28 +1,35 @@
---- HWB parser.
+--- Parses CSS hwb() color functions.
 ---
 --- Supported formats:
 ---   hwb(H W B)
 ---   hwb(H W B / A)
 ---
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.hwb'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_match = string.match
-local shared = require("witch-colors.parsers.shared")
 
---- @module "witch-colors.util.convert.hwb"
-local hwb_converter = shared.lazy_require("witch-colors.util.convert.hwb")
+local shared = require("witch-colors.parsers.shared")
+local lazy = require("witch-colors.util.lazy")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
 local parse_alpha = shared.parse_alpha
 
----@class witch-colors.parsers.Hwb : witch-colors.Parser
-local M = {}
+--- @module "witch-colors.util.convert.hwb"
+local hwb_converter = lazy.require("witch-colors.util.convert.hwb")
 
-M.pattern = { "%f[%a][hH][wW][bB](%(%s*[%+%-%d%.][^()]*%))" }
+---@class witch-colors.parsers.Hwb : witch-colors.Parser
+local M = {
+    pattern = "%f[%a][hH][wW][bB](%(%s*[%+%-%d%.][^()]*%))",
+}
+
 
 ---Parse an HWB color body.
 ---@param value string Body including parens: "(H W B / A)"

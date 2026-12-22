@@ -1,4 +1,18 @@
---- Shared helpers for HSL parsers (hue/unit conversion, clamping, color build).
+--- Shared helpers for HSL parsers.
+---
+--- Supported formats:
+---   HSL tokens: hue (deg/grad/rad/turn|none), percentage, alpha (number/%)
+---
+--- API:
+---   hue_to_deg(value, unit)
+---   parse_hue_token(token, allow_none)
+---   parse_percentage_token(token, allow_none)
+---   parse_alpha_token(token, allow_none)
+---   clamp_percent(value), clamp_alpha(value), to_color(h,s,l,a)
+---
+--- @module 'witch-colors.parsers.hsl.shared'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local min, max = math.min, math.max
 local str_match = string.match
@@ -7,7 +21,10 @@ local str_lower = string.lower
 local tonumber = tonumber
 local HUGE = math.huge
 
-local hsl_to_marked = require("witch-colors.util.convert.hsl").hsl_to_marked
+local lazy = require("witch-colors.util.lazy")
+
+--- @module "witch-colors.util.convert.hsl"
+local hsl_convert = lazy.require("witch-colors.util.convert.hsl")
 
 local M = {}
 
@@ -44,7 +61,7 @@ end
 ---@param alpha number|nil
 ---@return integer
 function M.to_color(h, s, l, alpha)
-	return hsl_to_marked(h % 360, s, l, alpha)
+	return hsl_convert.hsl_to_marked(h % 360, s, l, alpha)
 end
 
 ---Parse a CSS number token and return value + unit suffix.

@@ -1,59 +1,65 @@
---- Sass/Less mix() color parser.
+--- Parses Sass/Less mix() color expressions.
 ---
 --- Supported formats:
----   mix(#fff, #000, 50%)
----   mix(red, blue)
----   mix(rgb(255, 0, 0), #000, 25%)
+---   mix(color1, color2)
+---   mix(color1, color2, weight%)  (nested mix() supported)
 ---
---- Notes:
---- - Weight is % of the first color (default 50%), given as the third argument.
---- - Color functions are dispatched by name; nested mix() is supported.
---- - Alpha is blended linearly (Sass also adjusts RGB weights by alpha).
----
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.mix'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
-local str_byte = string.byte
-local str_sub = string.sub
-local str_match = string.match
-local str_lower = string.lower
-local floor = math.floor
 local type = type
+local str_byte, str_sub, str_match, str_lower = string.byte, string.sub, string.match, string.lower
+local floor = math.floor
 local trim = vim.trim
 
 local shared = require("witch-colors.parsers.shared")
+local lazy = require("witch-colors.util.lazy")
 
 --- @module "witch-colors.util.convert.rgb"
-local rgb_converter = shared.lazy_require("witch-colors.util.convert.rgb")
-
-local hex = require("witch-colors.parsers.hex")
-local named = require("witch-colors.parsers.css-named")
-local rgb = require("witch-colors.parsers.rgb")
-local hsl = require("witch-colors.parsers.hsl")
+local rgb_converter = lazy.require("witch-colors.util.convert.rgb")
+--- @module "witch-colors.parsers.hex"
+local hex = lazy.require("witch-colors.parsers.hex")
+--- @module "witch-colors.parsers.css-named"
+local named = lazy.require("witch-colors.parsers.css-named")
+--- @module "witch-colors.parsers.rgb"
+local rgb = lazy.require("witch-colors.parsers.rgb")
+--- @module "witch-colors.parsers.hsl"
+local hsl = lazy.require("witch-colors.parsers.hsl")
 
 ---@class witch-colors.parsers.Mix : witch-colors.Parser
-local M = {}
+local M = {
+    pattern = "%f[%a][mM][iI][xX](%b())",
+}
 
-M.pattern = { "%f[%a][mM][iI][xX](%b())" }
 
 -- Function name (lowercase) -> parser that understands its "(...)" body.
-local BY_NAME = {
+local parser_by_name = {
 	rgb = rgb,
 	rgba = rgb,
 	hsl = hsl,
 	hsla = hsl,
-	hwb = require("witch-colors.parsers.hwb"),
-	lab = require("witch-colors.parsers.lab"),
-	lch = require("witch-colors.parsers.lch"),
-	oklab = require("witch-colors.parsers.oklab"),
-	oklch = require("witch-colors.parsers.oklch"),
-	hsluv = require("witch-colors.parsers.hsluv"),
+	--- @module "witch-colors.parsers.hwb"
+	hwb = lazy.require("witch-colors.parsers.hwb"),
+	--- @module "witch-colors.parsers.lab"
+	lab = lazy.require("witch-colors.parsers.lab"),
+	--- @module "witch-colors.parsers.lch"
+	lch = lazy.require("witch-colors.parsers.lch"),
+	--- @module "witch-colors.parsers.oklab"
+	oklab = lazy.require("witch-colors.parsers.oklab"),
+	--- @module "witch-colors.parsers.oklch"
+	oklch = lazy.require("witch-colors.parsers.oklch"),
+	--- @module "witch-colors.parsers.hsluv"
+	hsluv = lazy.require("witch-colors.parsers.hsluv"),
 	mix = M,
 }
 
-local RGBA_OUT = { 0, 0, 0, 255 }
+local RGBA_BUF = { 0, 0, 0, 255 }
 
 ---Split arguments on top-level commas.
 ---@param body string Text inside `mix(...)`, without the outer parens
@@ -81,15 +87,15 @@ local function split_args(body)
 	return args
 end
 
----Parse one trimmed color argument to RGBA.
+---Parse one color argument into RGBA components.
 ---@param value string Hex, named, or function form like `rgb(...)`
 ---@return integer? r, integer? g, integer? b, integer? a
-local function parse_color_rgba(value)
+local function parse_arg_rgba(value)
 	local color
 	local name, body = str_match(value, "^(%a+)%s*(%b())$")
 
 	if name then
-		local parser = BY_NAME[str_lower(name)]
+		local parser = parser_by_name[str_lower(name)]
 		color = parser and parser.parse_color(body)
 	elseif value ~= "" then
 		color = hex.parse_color(value) or named.parse_color(value)
@@ -98,9 +104,9 @@ local function parse_color_rgba(value)
 	local t = type(color)
 	local rgba
 	if t == "number" then
-		rgba = rgb_converter.marked_to_rgba(color, RGBA_OUT)
+		rgba = rgb_converter.marked_to_rgba(color, RGBA_BUF)
 	elseif t == "string" then
-		rgba = rgb_converter.hex_to_rgba(color, RGBA_OUT)
+		rgba = rgb_converter.hex_to_rgba(color, RGBA_BUF)
 	end
 
 	if rgba then
@@ -130,10 +136,10 @@ function M.parse_color(value)
 	local args = split_args(body)
 	if not args or #args < 2 or #args > 3 then return nil end
 
-	local r1, g1, b1, a1 = parse_color_rgba(args[1])
+	local r1, g1, b1, a1 = parse_arg_rgba(args[1])
 	if not r1 then return nil end
-	-- r1..a1 are copied out before RGBA_OUT is reused here.
-	local r2, g2, b2, a2 = parse_color_rgba(args[2])
+	-- r1..a1 are copied out before RGBA_BUF is reused here.
+	local r2, g2, b2, a2 = parse_arg_rgba(args[2])
 	if not r2 then return nil end
 
 	local weight = parse_weight(args[3])

@@ -1,28 +1,35 @@
---- HSLuv parser.
+--- Parses HSLuv color functions.
 ---
 --- Supported formats:
 ---   hsluv(H S L)
 ---   hsluv(H S L / A)
 ---
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.hsluv'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_match = string.match
-local shared = require("witch-colors.parsers.shared")
 
---- @module "witch-colors.util.convert.hsluv"
-local hsluv_converter = shared.lazy_require("witch-colors.util.convert.hsluv")
+local shared = require("witch-colors.parsers.shared")
+local lazy = require("witch-colors.util.lazy")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
 local parse_alpha = shared.parse_alpha
 
----@class witch-colors.parsers.Hsluv : witch-colors.Parser
-local M = {}
+--- @module "witch-colors.util.convert.hsluv"
+local hsluv_converter = lazy.require("witch-colors.util.convert.hsluv")
 
-M.pattern = { "%f[%a][hH][sS][lL][uU][vV](%(%s*[%+%-%d%.][^()]*%))" }
+---@class witch-colors.parsers.Hsluv : witch-colors.Parser
+local M = {
+    pattern = "%f[%a][hH][sS][lL][uU][vV](%(%s*[%+%-%d%.][^()]*%))",
+}
+
 
 ---Parse an HSLuv color body.
 ---@param value string Body including parens: "(H S L / A)"

@@ -1,17 +1,16 @@
--- ============================================================================
--- ANSI/SGR color parser.
---
--- Supported formats:
---   ESC[31m                 (basic 16/bright)
---   ESC[38;5;208m           (256-color indexed)
---   ESC[38;2;255;128;0m     (truecolor RGB)
---   ESC[48:2::255:128:0m    (ISO/colon form)
---   CSI variants: \e[, \033[, \x1b[, \u001b[, [, raw 0x9B (optional)
---
--- Exports:
---   parse(parser, line) -> marks|nil
---   config: raw_c1, legacy_rgb, mixed_sep, cmy_cmyk
--- ============================================================================
+--- Parses ANSI SGR color escape sequences.
+---
+--- Supported formats:
+---   ESC[31m / ESC[38;5;N m / ESC[38;2;R;G;B m
+---   Colon forms (e.g. ESC[48:2::R:G:B m), CSI variants (\e[, \033[, \x1b[, raw 0x9B optional)
+---
+--- API:
+---   parse(parser, line) -> marks|nil
+---   config: raw_c1, legacy_rgb, mixed_sep, cmy_cmyk
+---
+--- @module 'witch-colors.parsers.sgr'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local byte = string.byte
 local char = string.char

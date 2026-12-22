@@ -1,14 +1,26 @@
---- Tailwind v4 CSS-first theme/import backend (local .css files only).
---- Supports: @theme color tokens (--color-*) and local @import graph resolution.
---- Out of scope (intentional): package import resolution, non-CSS heuristics, full CSS var evaluation.
+--- Tailwind v4 CSS-first theme/import backend.
+---
+--- Supported formats:
+---   Local .css @theme --color-* tokens and local @import graph
+---
+--- API:
+---   get_palette(bufnr) -> palette, version
+---   get_var(bufnr, name) -> string|nil
+---
+--- @module 'witch-colors.parsers.tailwind.v4'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local api, uv, fs = vim.api, vim.uv or vim.loop, vim.fs
 local trim, startswith = vim.trim, vim.startswith
 local str_byte = string.byte
 
 local shared = require("witch-colors.parsers.shared")
-local lazy_require, BYTE = shared.lazy_require, shared.BYTE
-local core = require("witch-colors.parsers.tailwind.core")
+local lazy = require("witch-colors.util.lazy")
+local BYTE = shared.BYTE
+
+---@module "witch-colors.parsers.tailwind.core"
+local core = lazy.require("witch-colors.parsers.tailwind.core")
 
 local M = {}
 
@@ -17,7 +29,7 @@ local TAG = "witch-colors.parsers.tailwind.v4"
 local FETCH_DEBOUNCE_MS = 150
 local RECHECK_NS = 2 * 1e9
 
-local PALETTE = lazy_require("witch-colors.parsers.tailwind.palette")
+local PALETTE = lazy.require("witch-colors.parsers.tailwind.palette")
 
 ---@class(private) witch-colors.parsers.Tailwind.V4Source
 ---@field palette witch-colors.parsers.Tailwind.Palette Parsed local @theme color tokens from this file.
@@ -55,7 +67,7 @@ local requests = {}
 local source_cache = {}
 
 ---@module "witch-colors.util.file"
-local file = lazy_require("witch-colors.util.file", function(module)
+local file = lazy.require("witch-colors.util.file", function(module)
     module.register_derived(source_cache)
 end)
 

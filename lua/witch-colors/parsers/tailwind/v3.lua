@@ -1,9 +1,17 @@
---- Tailwind v3 JSON configuration backend.
---- JavaScript/TypeScript configuration files are intentionally unsupported.
+--- Tailwind v3 JSON config backend.
+---
+--- Supported formats:
+---   Reads tailwind.config.json (theme colors; JS/TS config not supported)
+---
+--- API:
+---   get_palette(bufnr) -> palette
+---
+--- @module 'witch-colors.parsers.tailwind.v3'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local api, uv, fs = vim.api, vim.uv or vim.loop, vim.fs
-local shared = require("witch-colors.parsers.shared")
-local lazy_require = shared.lazy_require
+local lazy = require("witch-colors.util.lazy")
 local core = require("witch-colors.parsers.tailwind.core")
 
 local M = {}
@@ -35,7 +43,7 @@ local path_cache = {}
 local requests = {}
 
 ---@module "witch-colors.util.file"
-local file = lazy_require("witch-colors.util.file", function(module)
+local file = lazy.require("witch-colors.util.file", function(module)
     module.register_derived(config_cache)
 end)
 

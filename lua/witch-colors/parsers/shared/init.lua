@@ -1,72 +1,22 @@
----@brief Shared utilities for color parsers.
+--- Shared utilities for parser implementations.
 ---
----Provides byte constants, whitespace helpers, changedtick-based buffer scan
----caching, number/alpha parsers, and color-function body matchers.
+--- Supported formats:
+---   Color-function bodies: modern "R G B / A" and legacy "R, G, B, A"
+---
+--- API:
+---   BYTE constants, is_alpha/skip_space
+---   create_buffer_scan/is_scan_fresh
+---   parse_number(token), parse_alpha(token)
+---   match_modern_color_parts(body), match_legacy_color_parts(body)
+---
+--- @module 'witch-colors.parsers.shared'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local vim = vim
-local require, setmetatable, getmetatable = require, setmetatable, getmetatable
 local str_match = string.match
 
 local M = {}
-
--- ============================================================================
--- Lazy loading
--- ============================================================================
-
----Proxy `__call` after load: forward calls to the real module table.
----@param proxy table
----@param ... any
----@return any
-local function call_loaded(proxy, ...)
-    return getmetatable(proxy).mod(...)
-end
-
----Load the real module once, then "upgrade" the proxy:
---- - cache module in metatable (`mt.mod`)
---- - run `on_load` once (if provided)
---- - point `__index`/`__call` to loaded fast paths
----@param proxy table
----@return table mod
-local function load(proxy)
-    local mt = getmetatable(proxy)
-    local mod = require(mt.name)
-
-    if mt.on_load then
-        mt.on_load(mod)
-        mt.on_load = nil
-    end
-
-    mt.mod = mod
-    mt.__index = mod
-    mt.__call = call_loaded
-
-    return mod
-end
-
----Proxy `__index` before load: require module on first field access.
-local function index_unloaded(proxy, key)
-    return load(proxy)[key]
-end
-
----Proxy `__call` before load: require module on first function call.
-local function call_unloaded(proxy, ...)
-    return load(proxy)(...)
-end
-
----Create a lazy module proxy. The real module is required on first use
----(field access or call). Optional `on_load` runs once after require.
----@generic T : table | function
----@param name string
----@param on_load? fun(mod: T)
----@return T
-function M.lazy_require(name, on_load)
-    return setmetatable({}, {
-        name = name,
-        on_load = on_load,
-        __index = index_unloaded,
-        __call = call_unloaded,
-    })
-end
 
 -- ============================================================================
 -- Constants
@@ -174,8 +124,8 @@ do
 
     ---@type witch-colors.parsers.shared.BufferScan[]
     local buffer_scans = {}
-    ---@type integer|nil
-    local cleanup_registered = nil
+    ---@type boolean
+    local cleanup_registered = false
 
     ---Create a cached per-buffer scan function (keyed by changedtick).
     ---
@@ -191,11 +141,8 @@ do
         buffer_scans[#buffer_scans + 1] = scans
 
         if not cleanup_registered then
-            cleanup_registered = vim.api.nvim_create_autocmd("BufWipeout", {
-                group = vim.api.nvim_create_augroup(
-                    "witch-colors.parsers.buffer-scan.bufwipeout",
-                    { clear = true }
-                ),
+            cleanup_registered = true
+            vim.api.nvim_create_autocmd("BufWipeout", {
                 callback = function(args)
                     for _, bucket in pairs(buffer_scans) do
                         bucket[args.buf] = nil

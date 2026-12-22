@@ -1,20 +1,25 @@
---- Bare HSL/HSLA parser (CSS custom property declaration values).
+--- Parses bare HSL values in CSS custom property declarations.
 ---
 --- Supported formats:
----   --primary: 240 100% 50%;
----   --accent: -120 50% 40%;
----   --overlay: 240 100% 50% / 0.5;
----   --overlay: 240 100% 50% / 50%;
+---   --name: H S L;
+---   --name: H S L / A; (A as number or %)
 ---
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string[]
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.hsl.bare'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_match = string.match
 
 local util = require("witch-colors.parsers.shared")
-local shared = require("witch-colors.parsers.hsl.shared")
+local lazy = require("witch-colors.util.lazy")
+
+--- @module "witch-colors.parsers.hsl.shared"
+local shared = lazy.require("witch-colors.parsers.hsl.shared")
 local match_modern_color_parts = util.match_modern_color_parts
 
 -- Match custom property declarations whose value starts like a number.

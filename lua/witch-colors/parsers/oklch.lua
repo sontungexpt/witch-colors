@@ -1,27 +1,34 @@
---- OKLCH parser.
+--- Parses OKLCH color functions.
 ---
 --- Supported formats:
 ---   oklch(L C H)
----   oklch(L C H / A)
+---   oklch(L C H / A)  (L/C may be percentages)
 ---
---- Exports:
----   pattern -> string[]
+--- API:
+---   pattern: string
 ---   resolve(parser, match) -> mark|nil
 ---   parse_color(value) -> color|nil
+---
+--- @module 'witch-colors.parsers.oklch'
+--- @author Tran Vo Son Tung
+--- @license Apache-2.0
 
 local str_match = string.match
+
 local shared = require("witch-colors.parsers.shared")
---- @module "witch-colors.util.convert.oklab"
-local oklch_converter = shared.lazy_require("witch-colors.util.convert.oklab")
+local lazy = require("witch-colors.util.lazy")
 
 local match_modern_color_parts = shared.match_modern_color_parts
 local parse_number = shared.parse_number
 local parse_alpha = shared.parse_alpha
 
----@class witch-colors.parsers.Oklch : witch-colors.Parser
-local M = {}
+--- @module "witch-colors.util.convert.oklab"
+local oklch_converter = lazy.require("witch-colors.util.convert.oklab")
 
-M.pattern = { "%f[%a][oO][kK][lL][cC][hH](%(%s*[%+%-%d%.][^()]*%))" }
+---@class witch-colors.parsers.Oklch : witch-colors.Parser
+local M = {
+    pattern = "%f[%a][oO][kK][lL][cC][hH](%(%s*[%+%-%d%.][^()]*%))",
+}
 
 ---Parse an OKLCH color body.
 ---@param value string Body including parens: "(L C H / A)"
