@@ -5,7 +5,7 @@
 ---
 --- API:
 ---   BYTE constants, is_alpha/skip_space
----   create_buffer_scan/is_scan_fresh
+---   create_buffer_scan, create_buffer_state
 ---   parse_number(token), parse_alpha(token)
 ---   match_modern_color_parts(body), match_legacy_color_parts(body)
 ---
@@ -93,8 +93,9 @@ M.is_space = is_space
 ---@param byte integer|nil
 ---@return boolean
 function M.is_alpha(byte)
-    return byte ~= nil and
-    ((byte >= BYTE.UPPER_A and byte <= BYTE.UPPER_Z) or (byte >= BYTE.LOWER_A and byte <= BYTE.LOWER_Z))
+    return byte ~= nil
+        and ((byte >= BYTE.UPPER_A and byte <= BYTE.UPPER_Z)
+            or (byte >= BYTE.LOWER_A and byte <= BYTE.LOWER_Z))
 end
 
 ---Skip CSS whitespace.
@@ -112,7 +113,7 @@ function M.skip_space(value, pos)
 end
 
 -- ============================================================================
--- Buffer scan cache
+-- Buffer state / scan cache
 -- ============================================================================
 
 do
@@ -122,34 +123,50 @@ do
 
     ---@alias witch-colors.parsers.shared.BufferScan table<integer, witch-colors.parsers.shared.BufferScanEntry>
 
-    ---@type witch-colors.parsers.shared.BufferScan[]
-    local buffer_scans = {}
-    ---@type boolean
+    -- Shared BufWipeout cleanup (one autocmd for all tracked buffer tables) ----
+
+    ---@type table<integer, any>[]
+    local tracked = {}
     local cleanup_registered = false
 
-    ---Create a cached per-buffer scan function (keyed by changedtick).
-    ---
-    ---The optional `is_valid` callback is checked on cache hits (same tick) to
-    ---support external invalidation (e.g. dependency/file state changed).
-    ---@generic R
-    ---@param is_cache_valid? fun(value: R, bufnr: integer): boolean
-    ---@return fun(bufnr: integer, build: fun(bufnr: integer, cached: R|nil): R): R
-    function M.create_buffer_scan(is_cache_valid)
-        ---@type witch-colors.parsers.shared.BufferScan
-        local scans = {}
-
-        buffer_scans[#buffer_scans + 1] = scans
-
+    local function track(t)
+        tracked[#tracked + 1] = t
         if not cleanup_registered then
             cleanup_registered = true
             vim.api.nvim_create_autocmd("BufWipeout", {
                 callback = function(args)
-                    for _, bucket in pairs(buffer_scans) do
-                        bucket[args.buf] = nil
+                    local bufnr = args.buf
+                    for i = 1, #tracked do
+                        tracked[i][bufnr] = nil
                     end
                 end,
             })
         end
+        return t
+    end
+
+    -- Per-buffer raw state ----------------------------------------------------
+
+    ---Create a per-buffer raw state table (no tick validation).
+    ---Cleared on BufWipeout via the shared buffer cleanup autocmd.
+    ---@generic V
+    ---@return table<integer, V>
+    function M.create_buffer_state()
+        return track({})
+    end
+
+    -- Per-buffer scan cache ---------------------------------------------------
+
+    ---Create a cached per-buffer scan function (keyed by changedtick).
+    ---
+    ---The optional `is_cache_valid` callback is checked on cache hits (same tick) to
+    ---support external invalidation (e.g. dependency/file state changed).
+    ---@generic R
+    ---@param is_cache_valid? fun(value: R, bufnr: integer): boolean
+    ---@return fun(bufnr: integer, build: fun(bufnr: integer, cached: R|nil): R, force: nil|boolean): R
+    function M.create_buffer_scan(is_cache_valid)
+        ---@type witch-colors.parsers.shared.BufferScan
+        local scans = track({})
 
         -- Custom validation.
         if is_cache_valid then

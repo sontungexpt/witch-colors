@@ -4,9 +4,10 @@
 ---   Utility classes: <utility>-<color>[-shade][/<alpha>] (e.g. bg-red-500, text-sky-300/80)
 ---
 --- API:
----   project_root(dir)
 ---   create_buffer_scan(recheck_ns)
----   new_palette(), reset(palette,prefix), merge(dst,src)
+---   create_buffer_state() -> table
+---   create_palette(), reset(palette,prefix), merge(dst,src)
+---   is_color_reset(palette,key)
 ---   resolve(palette, match, line) -> mark|nil
 ---
 --- @module 'witch-colors.parsers.tailwind.core'
@@ -25,17 +26,6 @@ local PALETTE = lazy.require("witch-colors.parsers.tailwind.palette")
 
 local M = {}
 
-local ROOT_MARKERS = {
-    "pnpm-workspace.yaml", "pnpm-workspace.yml", "lerna.json", "nx.json", "turbo.json", ".git",
-}
-
----Find project root for a directory (workspace markers, then package.json).
----@param dir string Starting directory path
----@return string|nil root Project root directory, or nil if not found
-function M.project_root(dir)
-    dir = fs.normalize(dir)
-    return fs.root(dir, ROOT_MARKERS) or fs.root(dir, "package.json")
-end
 
 ---@class witch-colors.parsers.Tailwind.BufferScanState
 ---@field tick integer Buffer changedtick at scan time.
@@ -45,18 +35,25 @@ end
 ---Create a per-buffer scan cache: valid when tick+name unchanged and TTL not expired.
 ---@generic T : witch-colors.parsers.Tailwind.BufferScanState
 ---@param recheck_ns integer Minimum nanoseconds before a cached scan is revalidated
----@return fun(bufnr: integer, build: fun(bufnr: integer, prev: T|nil): T, force?: boolean): T scan Cached per-buffer scan function
+---@return fun(bufnr: integer, build: fun(bufnr: integer, prev: T|nil): T, force: nil|boolean): T scan Cached per-buffer scan function
 function M.create_buffer_scan(recheck_ns)
-    return shared.create_buffer_scan(function(scan, bufnr)
-        return scan.tick == api.nvim_buf_get_changedtick(bufnr)
-            and scan.name == api.nvim_buf_get_name(bufnr)
-            and uv.hrtime() - scan.at < recheck_ns
-    end)
+	return shared.create_buffer_scan(function(scan, bufnr)
+		return scan.tick == api.nvim_buf_get_changedtick(bufnr)
+			and scan.name == api.nvim_buf_get_name(bufnr)
+			and uv.hrtime() - scan.at < recheck_ns
+	end)
+end
+
+---Create a per-buffer state table that is automatically cleared on `BufWipeout`.
+---@generic V
+---@return table<integer, V> state Buffer-keyed state table (bufnr -> value)
+function M.create_buffer_state()
+	return shared.create_buffer_state()
 end
 
 
 ---@type table<string, string>
-local utility_keys = {
+local UTILITY_THEME_KEYS = {
     bg = "backgroundColor",
     text = "textColor",
     border = "borderColor",
@@ -75,7 +72,7 @@ local utility_keys = {
     via = "gradientColorStops",
     to = "gradientColorStops",
 }
-M.utility_keys = utility_keys
+M.UTILITY_THEME_KEYS = UTILITY_THEME_KEYS
 
 ---@alias witch-colors.parsers.Tailwind.Color string|integer
 
@@ -86,12 +83,12 @@ M.utility_keys = utility_keys
 ---@field replaced_utilities table<string, true> Utilities whose builtin map is fully replaced by local values.
 
 ---@return witch-colors.parsers.Tailwind.Palette palette New empty mutable palette
-function M.new_palette()
-    return { colors = {}, utilities = {}, reset_prefixes = {}, replaced_utilities = {} }
+function M.create_palette()
+	return { colors = {}, utilities = {}, reset_prefixes = {}, replaced_utilities = {} }
 end
 
 ---Shared empty palette (read-only; never mutate).
-M.EMPTY_PALETTE = M.new_palette()
+M.EMPTY_PALETTE = M.create_palette()
 
 ---Reset local colors under a prefix and mark builtin fallbacks as suppressed.
 ---@param palette witch-colors.parsers.Tailwind.Palette Palette to mutate
@@ -107,7 +104,7 @@ end
 ---@param palette witch-colors.parsers.Tailwind.Palette Palette to check
 ---@param key string Full color key (e.g. "red-500")
 ---@return boolean shadowed True if key is covered by a reset prefix
-local function is_reset(palette, key)
+local function is_color_reset(palette, key)
     local resets = palette.reset_prefixes
     for prefix in pairs(resets) do
         if vim.startswith(key, prefix) then
@@ -116,7 +113,7 @@ local function is_reset(palette, key)
     end
     return false
 end
-M.is_reset = is_reset
+M.is_color_reset = is_color_reset
 
 ---Merge src over dst (resets first, then colors/utilities). Later sources win.
 ---@param dst witch-colors.parsers.Tailwind.Palette Destination palette (mutated)
@@ -130,7 +127,9 @@ function M.merge(dst, src)
     for key, value in pairs(src.colors) do dst.colors[key] = value end
     for utility, colors in pairs(src.utilities) do
         local target = dst.utilities[utility]
-        if not target then target = {}; dst.utilities[utility] = target end
+        if not target then
+            target = {}; dst.utilities[utility] = target
+        end
         for key, value in pairs(colors) do target[key] = value end
     end
 end
@@ -140,7 +139,7 @@ end
 ---@param utility string Utility name (e.g. "bg", "text")
 ---@param key string Color key (e.g. "red-500")
 ---@return witch-colors.parsers.Tailwind.Color|false|nil color Resolved color, false/nil when unavailable
-local function lookup(palette, utility, key)
+local function lookup_utility_color(palette, utility, key)
     local own = palette.utilities[utility]
     local color = own and own[key]
     if color ~= nil then return color end
@@ -150,7 +149,7 @@ local function lookup(palette, utility, key)
     color = palette.colors[key]
     if color ~= nil then return color end
 
-    if not is_reset(palette, key) then
+    if not is_color_reset(palette, key) then
         return PALETTE[key]
     end
 end
@@ -177,13 +176,13 @@ function M.resolve(palette, match, line)
     if utility == "ring" and key:sub(1, 7) == "offset-" then
         utility, key = "ring-offset", key:sub(8)
     end
-    if not utility_keys[utility] then
+    if not UTILITY_THEME_KEYS[utility] then
         return nil
     end
 
-    local color = lookup(palette, utility, key)
-    if color == nil and utility == "border" then
-        color = lookup(palette, utility, key:gsub("^[xyselrtb]%-", ""))
+	local color = lookup_utility_color(palette, utility, key)
+	if color == nil and utility == "border" then
+		color = lookup_utility_color(palette, utility, key:gsub("^[xyselrtb]%-", ""))
     end
     if not color then
         return nil
