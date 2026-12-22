@@ -138,7 +138,7 @@ api.nvim_create_autocmd("ColorScheme", {
 function M.backdrop(bufnr)
     ---@type integer?
     local win = api.nvim_get_current_win()
-    if bufnr and bufnr > 0 and api.nvim_win_get_buf( --[[@cast win integer]] win) ~= bufnr then
+    if bufnr and bufnr > 0 and api.nvim_win_get_buf(win --[[@as integer]]) ~= bufnr then
         win = nil
         for _, w in ipairs(api.nvim_list_wins()) do
             if api.nvim_win_get_buf(w) == bufnr then
