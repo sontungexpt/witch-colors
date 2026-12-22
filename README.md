@@ -276,19 +276,46 @@ require("witch-colors").setup({
 
 ### blink.cmp
 
+Use a custom `kind_icon` component (recommended, so you can keep your own icon/highlight logic):
+
 ```lua
 require("blink.cmp").setup({
   completion = {
     menu = {
       draw = {
         components = {
-          kind_icon = require("witch-colors").blink_kind_icon(),
+          kind_icon = {
+            text = function(ctx)
+              local icon = ctx.kind_icon
+              local ok, wc = pcall(require, "witch-colors")
+              if ok and ctx.item and ctx.item.source_name == "LSP" then
+                local color = wc.cmp_format(ctx.item.documentation, { kind = ctx.kind })
+                if color and color.abbr and color.abbr ~= "" then
+                  icon = color.abbr
+                end
+              end
+              return icon .. (ctx.icon_gap or "")
+            end,
+            highlight = function(ctx)
+              local hl = "BlinkCmpKind" .. (ctx.kind or "")
+              local ok, wc = pcall(require, "witch-colors")
+              if ok and ctx.item and ctx.item.source_name == "LSP" then
+                local color = wc.cmp_format(ctx.item.documentation, { kind = ctx.kind })
+                if color and color.abbr_hl_group then
+                  hl = color.abbr_hl_group
+                end
+              end
+              return hl
+            end,
+          },
         },
       },
     },
   },
 })
 ```
+
+> `require("witch-colors").blink_kind_icon()` is deprecated. Use the snippet above instead.
 
 ### nvim-cmp
 

@@ -27,7 +27,7 @@ function M.disable(bufnr)
     require("witch-colors.lifecycle").disable(bufnr)
 end
 
---- @param win? integer
+--- @param win integer
 function M.refresh(win)
     require("witch-colors.lifecycle").refresh(win)
 end
@@ -38,7 +38,7 @@ end
 --- the next flush re-queries enabled providers for visible rows only
 --- (via `provide()`).
 ---
---- @param bufnr? integer Buffer handle (`0`/`nil` = current buffer)
+--- @param bufnr integer Buffer handle (`0`/`nil` = current buffer)
 --- @param first_row? integer 0-based inclusive row (default: 0)
 --- @param last_row? integer|number 0-based exclusive row (default: end of buffer)
 function M.invalidate(bufnr, first_row, last_row)
@@ -53,9 +53,18 @@ function M.cmp_format(entry, item)
     return require("witch-colors.util.cmp").format(entry, item)
 end
 
----blink.cmp `kind_icon` component with color swatch support.
+---Deprecated: use the blink.cmp `kind_icon` snippet from README instead.
+---@deprecated Use README "Completion integration > blink.cmp" snippet
 ---@return table
 function M.blink_kind_icon()
+    vim.deprecate(
+        "witch-colors.blink_kind_icon()",
+        "the README blink.cmp kind_icon snippet",
+        "soon",
+        "witch-colors",
+        false
+    )
+
     return {
         text = function(ctx)
             local icon = ctx.kind_icon
