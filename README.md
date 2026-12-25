@@ -119,7 +119,13 @@ require("witch-colors").setup({
   },
 
   -- Built-in parsers.
-  -- enabled accepts: true | false | { "ft", ... } | { ft = true, ... } | function(bufnr, filetype): boolean
+  -- enabled accepts:
+  --   true                      always enabled (no filetype/lazy gating)
+  --   false                     disabled
+  --   { "css", "lua" }          enabled for listed filetypes
+  --   { css = true, lua = true } enabled by filetype map
+  --   function(bufnr, ft)       custom gating (recommended for lazy/perf)
+  -- Prefer filetype/function gating when possible; use `true` only when you really want it everywhere.
   -- priority is optional (number | fun(spec, bufnr): number). Lower wins. Default: math.huge.
   -- render_scope is optional ("changed" | "viewport"). Default: "changed".
   -- Priority is shared between parser and provider results (not separate spaces).

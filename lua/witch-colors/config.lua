@@ -81,8 +81,8 @@ local config = {
     extmark_priority = 150,
 
     excluded = {
-        filetypes = { "NvimTree" },
-        buftypes = { },
+        filetypes = { },
+        buftypes = { "nvimtree" },
         buffer = nil,
     },
 

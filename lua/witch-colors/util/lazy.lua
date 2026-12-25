@@ -20,6 +20,17 @@ local proxies = {}
 
 local M = {}
 
+--- Call the loaded module with the given arguments.
+--- @param proxy table
+--- @param ... any
+--- @return any
+local function call_loaded(proxy, ...)
+	return getmetatable(proxy).loaded(...)
+end
+
+--- Load the module and run the on-load callback, if any.
+--- @param proxy table
+--- @return any
 local function load(proxy)
 	local mt = getmetatable(proxy)
 	local mod = require(mt.name)
@@ -36,16 +47,22 @@ local function load(proxy)
 	end
 	mt.loaded = mod
 	mt.__index = type(mod) == "table" and mod or nil
-	mt.__call = function(_, ...)
-		return mod(...)
-	end
+	mt.__call = call_loaded
 	return mod
 end
 
+--- Index the unloaded module.
+--- @param proxy table
+--- @param key string
+--- @return any
 local function index_unloaded(proxy, key)
 	return load(proxy)[key]
 end
 
+--- Call the unloaded module with the given arguments.
+--- @param proxy table
+--- @param ... any
+--- @return any
 local function call_unloaded(proxy, ...)
 	return load(proxy)(...)
 end

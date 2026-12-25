@@ -460,16 +460,24 @@ end
 --- @field bufnr integer
 --- @field backdrop witch-colors.ColorRGB
 
---- @param mark witch-colors.RowColorMark
---- @return integer
+---Get span extmark start column for a mark.
+---@param mark witch-colors.RowColorMark Source mark
+---@return integer col Start column for span highlight
 local function span_col(mark)
     return mark.col_start
 end
 
+---Get swatch extmark column for a mark (left/right side).
+---@param mark witch-colors.RowColorMark Source mark
+---@return integer col Column where swatch virtual text is placed
 local function swatch_col(mark)
     return mark.swatch_side == "right" and mark.col_end or mark.col_start
 end
 
+---Sort comparator for swatch marks by (row, swatch column, col_start).
+---@param a witch-colors.RowColorMark First mark
+---@param b witch-colors.RowColorMark Second mark
+---@return boolean before True when `a` should come before `b`
 local function swatch_before(a, b)
     if a.row ~= b.row then return a.row < b.row end
     local ca, cb = swatch_col(a), swatch_col(b)
@@ -477,6 +485,14 @@ local function swatch_before(a, b)
     return a.col_start < b.col_start
 end
 
+---Create or update a span highlight extmark.
+---@param bufnr integer Target buffer handle
+---@param ns integer Namespace id
+---@param row integer 0-based row
+---@param mark witch-colors.RowColorMark Source mark
+---@param group string Highlight group name
+---@param id? integer Existing extmark id to update
+---@return integer extmark_id Created/updated extmark id
 local function set_span(bufnr, ns, row, mark, group, id)
     return nvim_buf_set_extmark(bufnr, ns, row, mark.col_start, {
         id = id,
@@ -489,6 +505,14 @@ local function set_span(bufnr, ns, row, mark, group, id)
     })
 end
 
+---Create or update an inline swatch virtual-text extmark.
+---@param bufnr integer Target buffer handle
+---@param ns integer Namespace id
+---@param row integer 0-based row
+---@param mark witch-colors.RowColorMark Source mark
+---@param group string Highlight group name
+---@param id? integer Existing extmark id to update
+---@return integer extmark_id Created/updated extmark id
 local function set_swatch(bufnr, ns, row, mark, group, id)
     return nvim_buf_set_extmark(bufnr, ns, row, swatch_col(mark), {
         id = id,
@@ -502,6 +526,12 @@ local function set_swatch(bufnr, ns, row, mark, group, id)
     })
 end
 
+---Check whether an existing span extmark matches the desired mark/group.
+---@param details vim.api.keyset.extmark_details Existing extmark details
+---@param mark witch-colors.RowColorMark Desired mark
+---@param group string Desired highlight group
+---@param row integer Expected row
+---@return boolean same True when no update is needed
 local function span_same(details, mark, group, row)
     return details.end_col == mark.col_end
         and details.end_row == row
@@ -509,14 +539,20 @@ local function span_same(details, mark, group, row)
         and details.priority == mark.extmark_priority
 end
 
+---Check whether an existing swatch extmark matches the desired mark/group.
+---@param details vim.api.keyset.extmark_details Existing extmark details
+---@param mark witch-colors.RowColorMark Desired mark
+---@param group string Desired highlight group
+---@param _row integer Expected row (unused)
+---@return boolean same True when no update is needed
 local function swatch_same(details, mark, group, _row)
     local vt = details.virt_text
     local chunk = vt and vt[1]
-    return details.virt_text_pos == "inline"
+    return (details.virt_text_pos == "inline"
         and details.hl_mode == "combine"
         and details.priority == mark.extmark_priority
-        and vt and #vt == 1
-        and chunk and chunk[1] == mark.swatch and chunk[2] == group
+        and vt ~= nil and #vt == 1
+        and chunk ~= nil and chunk[1] == mark.swatch and chunk[2] == group) == true
 end
 
 --- Sync extmarks in [first_row, last_row) with desired marks (url-open style).
@@ -711,8 +747,9 @@ function M.clear_range(bufnr, first_row, last_row, scope)
 end
 
 ---Get or create a highlight group for a mark-like color spec.
----@param spec witch-colors.HLAttrs
----@return string|nil
+---@param spec witch-colors.HLAttrs Highlight/color spec
+---@param backgroup? witch-colors.ColorRGB Backdrop color (defaults to current window backdrop)
+---@return string|nil group Highlight group name, or nil when spec is invalid
 function M.hl_group(spec, backgroup)
     backgroup = backgroup or M.backdrop(0)
     return ensure_group(spec, backgroup)
