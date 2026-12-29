@@ -103,7 +103,7 @@ These fields apply to both parser specs and provider specs.
 | `priority` | `integer \| fun(source, bufnr): integer\|nil` | `math.huge` | Overlap priority (lower wins). Shared across parsers/providers. |
 | `extmark_priority` | `integer` | global `config.extmark_priority` | Priority passed to `nvim_buf_set_extmark`. |
 | `render_scope` | `"changed" \| "viewport"` | `"changed"` | `"changed"` rerenders dirty rows; `"viewport"` rerenders visible viewport when dirty. |
-| `config` | `table` | `nil` | Your custom options. Access as `parser.config` / `provider.config`. |
+| `config` | `table` | `nil` | Custom options. Read as `parser.config` / `provider.config`. Can be set in the setup spec and/or as module defaults (lazy modules). |
 
 ### Enable/disable
 
@@ -352,127 +352,141 @@ Mark-provided values win over `hl_bool_attrs`.
 
 ## 7. Lazy-loading modules (`path`)
 
-Use `path` when your parser/provider grows. Setup stays small; implementation lives in a Lua module.
+Use `path` when your parser/provider gets bigger. Keep setup small; put code in a module.
 
-### Minimal file layout
+### Choose a style
+
+| Style | Use when | Where code lives |
+| --- | --- | --- |
+| **Inline** | Small/quick parser | everything in `setup()` |
+| **Lazy module (`path`)** | Reusable/bigger parser | code + defaults in a module file |
+
+### Option A — Inline (no module file)
+
+```lua
+require("witch-colors").setup({
+  parsers = {
+    my_brand = {
+      enabled = { "lua" },
+      pattern = "brand%-blue",
+      resolve = function(_, match)
+        return { color = "#0055FF", col_start = match.col_start, col_end = match.col_end }
+      end,
+    },
+  },
+})
+```
+
+### Option B — Lazy module (recommended)
+
+**Mental model (3 rules):**
+
+1. **Setup spec** tells witch-colors *when* to load (`path`, `enabled`, `when`).
+2. **Module** contains the real code and default `config`.
+3. If both have `config`, **spec config overrides module defaults** on first load (deep merge).
+
+#### File layout
 
 ```text
 ~/.config/nvim/
-  init.lua                  # setup spec (path/enabled/config)
-  lua/my/colors/parser.lua  # implementation
+  init.lua                  # setup spec (small)
+  lua/my/colors/parser.lua  # module (code + defaults)
 ```
 
-### Where fields go
+#### What goes where
 
-There are 2 ways to write a parser/provider:
+| Field | Setup spec (`init.lua`) | Module (`lua/...`) | Notes |
+| --- | --- | --- | --- |
+| `path` | ✅ required | ❌ | Module to `require()`. |
+| `enabled` | ✅ required | ❌ | Checked before loading module. |
+| `when` | ✅ optional (parser) | ❌ | Spec-only prefilter (runs before load). |
+| `config` | ✅ optional override | ✅ recommended defaults | Spec overrides module defaults on first lazy load. |
+| `parse` / `pattern` / `resolve` | optional (inline) | ✅ recommended | Parser logic. |
+| `attach` / `detach` / `provide` | optional (inline) | ✅ recommended | Provider logic. |
+| `priority` / `render_scope` / `extmark_priority` | optional | ✅ recommended | Can be in either place. |
 
-#### Option A — Inline (easiest, no module file)
+### Config: defaults in module, overrides in setup
 
-Put everything in `setup({ ... })`. No `path` needed.
+This is the recommended pattern.
+
+**Step 1 — module owns defaults (`M.config`)**
 
 ```lua
-parsers.my_brand = {
-  enabled = { "lua" },
-  pattern = "brand%-blue",
-  resolve = function(_, match)
-    return { color = "#0055FF", col_start = match.col_start, col_end = match.col_end }
-  end,
+-- lua/my/colors/parser.lua
+local M = {
+  config = {
+    token = "my_token",
+    color = "#00ff00",
+    style = { bold = false },
+  },
 }
+
+function M.pattern(parser)
+  return parser.config.token -- or M.config
+end
+
+function M.resolve(parser, match)
+  return { color = parser.config.color, col_start = match.col_start, col_end = match.col_end }
+end
+
+return M
 ```
 
-#### Option B — Lazy module (recommended for bigger code)
-
-Split into 2 places:
-
-1. **Setup spec** (`init.lua`) — small config only
-2. **Module file** (`lua/my/parser.lua`) — real code
-
-**Setup spec (put these here):**
-
-| Field | Required? | Why |
-| --- | --- | --- |
-| `path` | **Required** | Tells witch-colors which module to load. |
-| `enabled` | **Required** | Checked before loading the module. |
-| `config` | Optional (put here if used) | Options passed to your module as `source.config`. |
-| `when` | Optional (parser only) | Cheap line prefilter. Must be in setup spec. |
-
-**Module file (put these here):**
-
-| Field | Put in module? | Notes |
-| --- | --- | --- |
-| `parse` / `pattern` / `resolve` | Recommended | Parser logic. |
-| `attach` / `detach` / `provide` | Recommended | Provider logic. |
-| `priority` | Recommended | Can also be in setup spec. |
-| `extmark_priority` | Recommended | Can also be in setup spec. |
-| `render_scope` | Recommended | Can also be in setup spec. |
-| `name` | Optional | Defaults to config key. |
-| helper functions/fields | Recommended | Keep implementation in module. |
-
-Simple rule: **`path` + `enabled` (+ `config`) in setup; code in module.**
-
-### Parser module example
+**Step 2 — setup only overrides what it needs**
 
 ```lua
--- setup
+-- init.lua
 require("witch-colors").setup({
   parsers = {
     my_parser = {
       path = "my.colors.parser",
       enabled = { "lua" },
-      config = { token = "my_token", color = "#00ff00" },
+      config = {
+        token = "acme_token",   -- override
+        style = { bold = true }, -- deep-merged
+      },
     },
   },
 })
 ```
 
+**Result:** final config is module defaults + your overrides.
+
+Notes:
+- `parser.config` and `M.config` are the same config table (after lazy load/merge).
+- Merge behavior is the same as `setup()`: maps merge recursively, lists replace.
+- `when` stays in spec because it is checked before loading the module.
+- Inline specs (no `path`) just use `parser.config` / `provider.config` directly.
+
+### Provider module example (same config pattern)
+
 ```lua
--- lua/my/colors/parser.lua
-local M = {}
+-- lua/my/colors/provider.lua
+local M = {
+  config = { command = { "my-cli", "colors" } }, -- defaults
+}
+local cache = {}
 
-function M.pattern(parser)
-  return parser.config.token
-end
-
-function M.resolve(parser, match)
-  return {
-    color = parser.config.color,
-    col_start = match.col_start,
-    col_end = match.col_end,
-  }
+function M.provide(provider, bufnr, first_row, last_row)
+  local cmd = provider.config.command -- or M.config.command
+  -- fetch using cmd, store in cache, invalidate...
+  return cache[bufnr]
 end
 
 return M
 ```
 
-### Provider module example
-
 ```lua
--- setup
+-- init.lua
 require("witch-colors").setup({
   providers = {
     my_provider = {
       path = "my.colors.provider",
       enabled = true,
-      config = { command = { "my-cli", "colors" } },
+      -- config = { command = { ... } }, -- optional override
     },
   },
 })
-```
-
-```lua
--- lua/my/colors/provider.lua
-local M = {}
-local cache = {}
-
-function M.attach(provider)
-  -- optional: initial warmup
-end
-
-function M.provide(provider, bufnr, first_row, last_row)
-  return cache[bufnr]
-end
-
-return M
 ```
 
 ## 8. Async / cache / invalidation
@@ -550,7 +564,7 @@ return M
 - Prefer `color` for normal parser/provider output; use explicit `fg/bg/sp` only when needed.
 - Keep `render_scope = "changed"` unless correctness requires `viewport`.
 - Use `priority` only for real overlap conflicts.
-- For `path` modules, keep `enabled/config/priority/...` in setup spec (witch-colors reads them before loading module).
+- For `path` modules, keep `enabled`/`when` in setup spec; put default `config` in the module and use spec `config` only for overrides.
 - Return `nil` when there is nothing to render.
 - Make async callbacks safe: check buffer validity (`vim.api.nvim_buf_is_valid`) before invalidating if needed.
 
