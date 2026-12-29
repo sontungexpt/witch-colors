@@ -82,8 +82,8 @@ end
 ---@param line string
 ---@return witch-colors.SemanticColorMark[]|nil
 function M.parse(parser, line)
-    local config = parser.config
-    local short = type(config) == "table" and config.short == true
+    local short = M.config.short == true
+
     local marks ---@type witch-colors.SemanticColorMark[]?
 
     -- '#' forms. Plain find skips straight to candidates.
