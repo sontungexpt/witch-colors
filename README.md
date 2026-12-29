@@ -431,6 +431,34 @@ New to this? Start with [COOKBOOK.md](./COOKBOOK.md) (step-by-step copy/paste ex
 
 `render_scope`: use `"changed"` (default) for normal parsers. Use `"viewport"` only when a change on one line can affect colors on other visible lines (e.g. `var` parser: changing `--abc: #fff;` must refresh other lines using `var(--abc)`).
 
+Lazy parser/provider config (recommended for custom modules): put defaults in the module (`M.config = { ... }`). When loaded via `path`, `spec.config` is merged into the module config on first access.
+
+```lua
+-- lua/my/parser.lua
+local M = {
+  config = { prefix = "brand-" },
+}
+
+function M.parse(parser, line)
+  local prefix = parser.config.prefix
+  -- use prefix...
+end
+
+return M
+```
+
+```lua
+require("witch-colors").setup({
+  parsers = {
+    my_parser = {
+      path = "my.parser",
+      enabled = { "lua" },
+      config = { prefix = "acme-" }, -- merged into M.config on first lazy load
+    },
+  },
+})
+```
+
 Quick parser example:
 
 ```lua

@@ -92,7 +92,7 @@ local config = {
             path = "witch-colors.parsers.hex",
             enabled = true,
             when = { "#", "0x", "0X" },
-            config = { short = false },
+            -- config = { short = false },
         },
 
         rgb = {
@@ -191,19 +191,6 @@ local config = {
                 zsh = true,
                 fish = true,
             },
-            config = {
-                -- Raw 0x9B can be a UTF-8 continuation byte.
-                raw_c1 = false,
-
-                -- Non-standard shorthand: 38:2:R:G:B. T.416 requires CSID.
-                legacy_rgb = false,
-
-                -- De facto xterm/mixed form: 38;2:CSID:R:G:B.
-                mixed_sep = true,
-
-                -- Convert T.416 CMY/CMYK modes to RGB.
-                cmy_cmyk = true,
-            },
         },
 
         tailwind = {
@@ -258,6 +245,8 @@ local function merge(base, user)
 
     return base
 end
+
+M.merge = merge
 
 -- ============================================================================
 -- Public API

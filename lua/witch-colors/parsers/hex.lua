@@ -21,8 +21,12 @@ local tonumber, type = tonumber, type
 ---@class witch-colors.parsers.Hex.Config
 ---@field short? boolean Also match short #RGB/#RGBA forms (default: false)
 
----@class witch-colors.parsers.Hex : witch-colors.Parser
-local M = {}
+---@class witch-colors.parsers.Hex : witch-colors.Parser<witch-colors.parsers.Hex.Config>
+local M = {
+    config = {
+        short = false,
+    },
+}
 
 local HASH = 35 -- '#'
 local ZERO = 48 -- '0'

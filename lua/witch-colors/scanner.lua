@@ -5,7 +5,8 @@ local tbl_pack, tbl_sort, tbl_move = table.pack or vim.F.pack_len, table.sort, t
 local api = vim.api
 local HUGE = math.huge
 
-local config = require("witch-colors.config").current
+local Config = require("witch-colors.config")
+local config = Config.current
 
 ---@class (private) witch-colors.scanner.ResolvedMark.SOURCE_KEY
 local SOURCE_KEY = {}
@@ -21,6 +22,7 @@ local M = {}
 
 --- Metatable `__index`: resolve a missing field from the spec's module.
 ---
+--- Merges spec.config into module.config on first load, then removes spec.config.
 --- @param spec witch-colors.SourceSpec
 --- @param key any
 --- @return any
@@ -29,6 +31,13 @@ local function lazy_index(spec, key)
     if not path then return nil end
 
     local module = require(path)
+    local spec_config = rawget(spec, "config")
+    local module_config = module.config
+    if type(spec_config) == "table" and type(module_config) == "table" then
+        module.config = Config.merge(module_config, spec_config)
+        --- Let it get merged config from module and skip spec config
+        spec.config = nil
+    end
 
     local mt = getmetatable(spec)
     mt.__index = module

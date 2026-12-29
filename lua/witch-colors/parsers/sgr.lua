@@ -36,32 +36,16 @@ local BYTE = require("witch-colors.parsers.shared").BYTE
 --- are not applied.
 --- @field cmy_cmyk boolean
 
---- @type witch-colors.parsers.Sgr.Config
-local DEFAULT_CONFIG = {
-	raw_c1 = false,
-	legacy_rgb = false,
-	mixed_sep = true,
-	cmy_cmyk = true,
+---@class witch-colors.parsers.Sgr : witch-colors.Parser<witch-colors.parsers.Sgr.Config>
+local M = {
+    config = {
+        raw_c1 = false,
+        legacy_rgb = false,
+        mixed_sep = true,
+        cmy_cmyk = true,
+    }
 }
 
---- Validate and normalize `parser.config` (boolean fields only).
----@param parser witch-colors.ParserSpec|table|nil
----@return witch-colors.parsers.Sgr.Config
-local function read_config(parser)
-	local user = type(parser) == "table" and parser.config or nil
-	if type(user) ~= "table" then return DEFAULT_CONFIG end
-
-	local cfg = {}
-	for k, default in pairs(DEFAULT_CONFIG) do
-		local v = user[k]
-		if type(v) == "boolean" then
-			cfg[k] = v
-		else
-			cfg[k] = default
-		end
-	end
-	return cfg
-end
 
 -- ============================================================================
 -- Constants
@@ -74,9 +58,6 @@ local TERMINATOR = BYTE.LOWER_M
 local DIGIT_ZERO = BYTE.DIGIT_0
 local DIGIT_NINE = BYTE.DIGIT_9
 
-local ESC = char(0x1B)
-local CSI_UTF8 = char(0xC2, 0x9B)
-
 -- ============================================================================
 -- Introducers and patterns
 -- ============================================================================
@@ -85,54 +66,44 @@ local CSI_UTF8 = char(0xC2, 0x9B)
 -- The same registry generates patterns and parameter offsets.
 
 local INTRODUCERS = {
-	ESC .. "[",
-	CSI_UTF8,
+    char(0x1B) .. "[",
+    char(0xC2, 0x9B),
 
-	"\\033[",
-	"\\027[",
-	"\\27[",
+    "\\033[",
+    "\\027[",
+    "\\27[",
 
-	"\\x1b[",
-	"\\x1B[",
+    "\\x1b[",
+    "\\x1B[",
 
-	"\\e[",
-	"\\E[",
+    "\\e[",
+    "\\E[",
 
-	"\\u001b[",
-	"\\u001B[",
+    "\\u001b[",
+    "\\u001B[",
 
-	"\\u{1b}[",
-	"\\u{1B}[",
+    "\\u{1b}[",
+    "\\u{1B}[",
 
-	"\\x{1b}[",
-	"\\x{1B}[",
+    "\\x{1b}[",
+    "\\x{1B}[",
 
-	"^[[",
+    "^[[",
 
-	-- Literal 8-bit CSI representations.
-	-- C1 CSI does not require a following '['.
-	"\\x9b",
-	"\\x9B",
+    -- Literal 8-bit CSI representations.
+    -- C1 CSI does not require a following '['.
+    "\\x9b",
+    "\\x9B",
 
-	"\\u009b",
-	"\\u009B",
+    "\\u009b",
+    "\\u009B",
 
-	"\\u{9b}",
-	"\\u{9B}",
+    "\\u{9b}",
+    "\\u{9B}",
 
-	"\\x{9b}",
-	"\\x{9B}",
+    "\\x{9b}",
+    "\\x{9B}",
 }
-
---- Escape a literal string for use inside a Lua pattern.
----
---- Executed only during module initialization.
----
---- @param value string
---- @return string
-local function escape_pattern(value)
-	return (value:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
-end
 
 -- Pattern -> parameter start offset.
 --
@@ -140,34 +111,24 @@ end
 -- This avoids scanning all introducers again for every match.
 local PARAM_START_BY_PATTERN = {}
 
---- Build the pattern list for the selected introducer set.
----
---- @param include_raw_c1 boolean
---- @return string[]
-local function build_patterns(include_raw_c1)
-	local result = {}
-
-	for i = 1, #INTRODUCERS do
-		local introducer = INTRODUCERS[i]
-		local pattern = escape_pattern(introducer) .. "[0-9;:]*m"
-
-		result[i] = pattern
-		PARAM_START_BY_PATTERN[pattern] = #introducer + 1
-	end
-
-	if include_raw_c1 then
-		local introducer = char(0x9B)
-		local pattern = escape_pattern(introducer) .. "[0-9;:]*m"
-
-		result[#result + 1] = pattern
-		PARAM_START_BY_PATTERN[pattern] = #introducer + 1
-	end
-
-	return result
+local PATTERNS = {}
+for i = 1, #INTRODUCERS do
+    local introducer = INTRODUCERS[i]
+    local pattern = vim.pesc(introducer) .. "[0-9;:]*m"
+    PATTERNS[i] = pattern
+    PARAM_START_BY_PATTERN[pattern] = #introducer + 1
 end
 
-local PATTERNS = build_patterns(false)
-local PATTERNS_WITH_RAW_C1 = build_patterns(true)
+local PATTERNS_WITH_RAW_C1 = {}
+for i = 1, #PATTERNS do
+    PATTERNS_WITH_RAW_C1[i] = PATTERNS[i]
+end
+do
+    local introducer = char(0x9B)
+    local pattern = vim.pesc(introducer) .. "[0-9;:]*m"
+    PATTERNS_WITH_RAW_C1[#PATTERNS_WITH_RAW_C1 + 1] = pattern
+    PARAM_START_BY_PATTERN[pattern] = #introducer + 1
+end
 
 -- ============================================================================
 -- Palette
@@ -179,14 +140,14 @@ local PATTERNS_WITH_RAW_C1 = build_patterns(true)
 -- Keep this private: custom palette mutation is not part of witch-colors.Parser.
 
 local ANSI_COLORS = {
-	0x000000, 0xCD0000, 0x00CD00, 0xCDCD00,
-	0x0000EE, 0xCD00CD, 0x00CDCD, 0xE5E5E5,
-	0x7F7F7F, 0xFF0000, 0x00FF00, 0xFFFF00,
-	0x5C5CFF, 0xFF00FF, 0x00FFFF, 0xFFFFFF,
+    0x000000, 0xCD0000, 0x00CD00, 0xCDCD00,
+    0x0000EE, 0xCD00CD, 0x00CDCD, 0xE5E5E5,
+    0x7F7F7F, 0xFF0000, 0x00FF00, 0xFFFF00,
+    0x5C5CFF, 0xFF00FF, 0x00FFFF, 0xFFFFFF,
 }
 
 local CUBE_LEVELS = {
-	0, 95, 135, 175, 215, 255,
+    0, 95, 135, 175, 215, 255,
 }
 
 --- Convert an xterm 256-color index to packed RGB.
@@ -194,25 +155,25 @@ local CUBE_LEVELS = {
 --- @param index integer
 --- @return integer
 local function palette_to_rgb(index)
-	if index < 16 then
-		return ANSI_COLORS[index + 1]
-	end
+    if index < 16 then
+        return ANSI_COLORS[index + 1]
+    end
 
-	if index < 232 then
-		local n = index - 16
+    if index < 232 then
+        local n = index - 16
 
-		local r = floor(n / 36)
-		local g = floor(n / 6) % 6
-		local b = n % 6
+        local r = floor(n / 36)
+        local g = floor(n / 6) % 6
+        local b = n % 6
 
-		return CUBE_LEVELS[r + 1] * 0x10000
-			+ CUBE_LEVELS[g + 1] * 0x100
-			+ CUBE_LEVELS[b + 1]
-	end
+        return CUBE_LEVELS[r + 1] * 0x10000
+            + CUBE_LEVELS[g + 1] * 0x100
+            + CUBE_LEVELS[b + 1]
+    end
 
-	local gray = 8 + (index - 232) * 10
+    local gray = 8 + (index - 232) * 10
 
-	return gray * 0x010101
+    return gray * 0x010101
 end
 
 -- ============================================================================
@@ -231,33 +192,33 @@ end
 --- @return integer|nil result
 --- @return integer next_index
 local function read_uint(value, index, last, limit)
-	local n = 0
-	local first = index
-	local valid = true
+    local n = 0
+    local first = index
+    local valid = true
 
-	while index <= last do
-		local b = byte(value, index)
+    while index <= last do
+        local b = byte(value, index)
 
-		if b < DIGIT_ZERO or b > DIGIT_NINE then
-			break
-		end
+        if b < DIGIT_ZERO or b > DIGIT_NINE then
+            break
+        end
 
-		if valid then
-			n = n * 10 + b - DIGIT_ZERO
+        if valid then
+            n = n * 10 + b - DIGIT_ZERO
 
-			if n > limit then
-				valid = false
-			end
-		end
+            if n > limit then
+                valid = false
+            end
+        end
 
-		index = index + 1
-	end
+        index = index + 1
+    end
 
-	if index == first or not valid then
-		return nil, index
-	end
+    if index == first or not valid then
+        return nil, index
+    end
 
-	return n, index
+    return n, index
 end
 
 --- Read an unsigned decimal integer, treating an empty field as zero.
@@ -273,13 +234,13 @@ end
 --- @return integer|nil result
 --- @return integer next_index
 local function read_uint_or_default(value, index, last, limit)
-	local b = byte(value, index)
+    local b = byte(value, index)
 
-	if index > last or b == COLON or b == SEMICOLON then
-		return 0, index
-	end
+    if index > last or b == COLON or b == SEMICOLON then
+        return 0, index
+    end
 
-	return read_uint(value, index, last, limit)
+    return read_uint(value, index, last, limit)
 end
 
 --- Skip consecutive decimal digits without converting them.
@@ -290,19 +251,19 @@ end
 --- @return boolean has_digits
 --- @return integer next_index
 local function skip_digits(value, index, last)
-	local first = index
+    local first = index
 
-	while index <= last do
-		local b = byte(value, index)
+    while index <= last do
+        local b = byte(value, index)
 
-		if b < DIGIT_ZERO or b > DIGIT_NINE then
-			break
-		end
+        if b < DIGIT_ZERO or b > DIGIT_NINE then
+            break
+        end
 
-		index = index + 1
-	end
+        index = index + 1
+    end
 
-	return index > first, index
+    return index > first, index
 end
 
 --- Consume an optional integer.
@@ -317,24 +278,24 @@ end
 --- @return boolean valid
 --- @return integer next_index
 local function read_optional_uint(value, index, last, limit)
-	local b = byte(value, index)
+    local b = byte(value, index)
 
-	-- An omitted optional PE is the default value.
-	if index > last or b == COLON or b == SEMICOLON then
-		return true, index
-	end
+    -- An omitted optional PE is the default value.
+    if index > last or b == COLON or b == SEMICOLON then
+        return true, index
+    end
 
-	if limit ~= nil then
-		local n
-		n, index = read_uint(value, index, last, limit)
-		return n ~= nil, index
-	end
+    if limit ~= nil then
+        local n
+        n, index = read_uint(value, index, last, limit)
+        return n ~= nil, index
+    end
 
-	-- PE6 is reserved and PE7 is an integer tolerance. Their values are
-	-- not needed here, but a present field must still contain decimal digits.
-	local has_digits
-	has_digits, index = skip_digits(value, index, last)
-	return has_digits, index
+    -- PE6 is reserved and PE7 is an integer tolerance. Their values are
+    -- not needed here, but a present field must still contain decimal digits.
+    local has_digits
+    has_digits, index = skip_digits(value, index, last)
+    return has_digits, index
 end
 
 --- Skip to the next top-level semicolon.
@@ -344,11 +305,11 @@ end
 --- @param last integer
 --- @return integer
 local function skip_to_semicolon(value, index, last)
-	while index <= last and byte(value, index) ~= SEMICOLON do
-		index = index + 1
-	end
+    while index <= last and byte(value, index) ~= SEMICOLON do
+        index = index + 1
+    end
 
-	return index
+    return index
 end
 
 -- ============================================================================
@@ -362,60 +323,27 @@ end
 --- @param b integer
 --- @return integer
 local function pack_rgb(r, g, b)
-	return r * 0x10000 + g * 0x100 + b
+    return r * 0x10000 + g * 0x100 + b
 end
 
---- Round a positive numeric value to the nearest integer.
----
---- @param value number
---- @return integer
-local function round(value)
-	return floor(value + 0.5)
-end
-
---- Convert direct color modes.
----
---- Mode 2 = RGB.
---- Mode 3 = CMY.
---- Mode 4 = CMYK.
----
---- CMY/CMYK conversions assume 8-bit components.
---- CSID-specific profile scaling is not applied.
----
---- @param mode integer
---- @param a integer
---- @param b integer
---- @param c integer
---- @param d integer|nil
---- @return integer|nil
+--- Convert direct color modes (2=RGB, 3=CMY, 4=CMYK). 8-bit components.
+---@param mode integer
+---@param a integer
+---@param b integer
+---@param c integer
+---@param d integer
+---@return integer|nil
 local function direct_color(mode, a, b, c, d)
-	if a == nil or b == nil or c == nil then
-		return nil
-	end
-
-	if mode == 2 then
-		return pack_rgb(a, b, c)
-	end
-
-	if mode == 3 then
-		return pack_rgb(
-			255 - a,
-			255 - b,
-			255 - c
-		)
-	end
-
-	if mode == 4 and d ~= nil then
-		local k = 1 - d / 255
-
-		return pack_rgb(
-			round(255 * (1 - a / 255) * k),
-			round(255 * (1 - b / 255) * k),
-			round(255 * (1 - c / 255) * k)
-		)
-	end
-
-	return nil
+    if mode == 2 then return pack_rgb(a, b, c) end
+    if mode == 3 then return pack_rgb(255 - a, 255 - b, 255 - c) end
+    if mode == 4 then
+        local k = 1 - d / 255
+        return pack_rgb(
+            floor(255 * (1 - a / 255) * k + 0.5),
+            floor(255 * (1 - b / 255) * k + 0.5),
+            floor(255 * (1 - c / 255) * k + 0.5)
+        )
+    end
 end
 
 -- ============================================================================
@@ -450,179 +378,168 @@ end
 --- @return integer|string|nil color
 --- @return integer next_index
 local function read_colon_fields(value, index, last, mode, options)
-	local field_count = 0
-	local valid = true
+    local field_count = 0
+    local valid = true
 
-	local csid_rgb
-	local palette_index
+    local csid_rgb
+    local palette_index
 
-	local a, b, c, d
+    local a, b, c, d
 
-	local required_fields
+    local required_fields
 
-	if mode == 2 or mode == 3 then
-		required_fields = 4
-	elseif mode == 4 then
-		required_fields = 5
-	end
+    if mode == 2 or mode == 3 then
+        required_fields = 4
+    elseif mode == 4 then
+        required_fields = 5
+    end
 
-	while index <= last and byte(value, index) == COLON do
-		index = index + 1
-		field_count = field_count + 1
+    while index <= last and byte(value, index) == COLON do
+        index = index + 1
+        field_count = field_count + 1
 
-		if mode == 5 then
-			-- Indexed color: exactly one palette field.
-			-- An empty field uses the SGR default index (0).
-			if field_count == 1 then
-				palette_index, index = read_uint_or_default(value, index, last, 255)
+        if mode == 5 then
+            -- Indexed color: exactly one palette field.
+            -- An empty field uses the SGR default index (0).
+            if field_count == 1 then
+                palette_index, index = read_uint_or_default(value, index, last, 255)
 
-				if palette_index == nil then
-					valid = false
-				end
-			else
-				valid = false
+                if palette_index == nil then
+                    valid = false
+                end
+            else
+                valid = false
+                _, index = skip_digits(value, index, last)
+            end
+        elseif required_fields ~= nil then
+            if field_count == 1 then
+                -- CSID: numeric or empty.
+                -- It is not restricted to the RGB channel range.
+                local start = index
+                local has_digits
 
-				local _, next_index = skip_digits(value, index, last)
-				index = next_index
-			end
+                has_digits, index = skip_digits(value, index, last)
 
-		elseif required_fields ~= nil then
-			if field_count == 1 then
-				-- CSID: numeric or empty.
-				-- It is not restricted to the RGB channel range.
-				local start = index
-				local has_digits
+                -- Retained only for legacy RGB shorthand.
+                if has_digits and mode == 2 then
+                    csid_rgb = read_uint(value, start, last, 255)
+                end
+            elseif field_count >= 2 and field_count <= required_fields then
+                local channel
+                -- Empty component fields default to 0; trailing fields may
+                -- be omitted entirely with the same result.
+                channel, index = read_uint_or_default(value, index, last, 255)
 
-				has_digits, index = skip_digits(value, index, last)
+                if channel == nil then
+                    valid = false
+                end
 
-				-- Retained only for legacy RGB shorthand.
-				if has_digits and mode == 2 then
-					csid_rgb = read_uint(value, start, last, 255)
-				end
+                if field_count == 2 then
+                    a = channel
+                elseif field_count == 3 then
+                    b = channel
+                elseif field_count == 4 then
+                    c = channel
+                elseif field_count == 5 then
+                    d = channel
+                end
+            elseif (mode == 4 and field_count == 6)
+                or (mode ~= 4 and (field_count == 5 or field_count == 6)) then
+                -- PE6 is reserved for RGB/CMY; PE7 is tolerance.
+                -- For CMYK, field 5 is K, so field 6 is PE7.
+                local ok
 
-			elseif field_count >= 2 and field_count <= required_fields then
-				local channel
-				-- Empty component fields default to 0; trailing fields may
-				-- be omitted entirely with the same result.
-				channel, index = read_uint_or_default(value, index, last, 255)
+                ok, index = read_optional_uint(value, index, last, nil)
 
-				if channel == nil then
-					valid = false
-				end
+                if not ok then
+                    valid = false
+                end
+            elseif field_count == 7 then
+                -- PE8: tolerance color space.
+                -- 0 = CIELUV, 1 = CIELAB.
+                local ok
 
-				if field_count == 2 then
-					a = channel
-				elseif field_count == 3 then
-					b = channel
-				elseif field_count == 4 then
-					c = channel
-				elseif field_count == 5 then
-					d = channel
-				end
+                ok, index = read_optional_uint(value, index, last, 1)
 
-			elseif (mode == 4 and field_count == 6)
-				or (mode ~= 4 and (field_count == 5 or field_count == 6)) then
-				-- PE6 is reserved for RGB/CMY; PE7 is tolerance.
-				-- For CMYK, field 5 is K, so field 6 is PE7.
-				local ok
+                if not ok then
+                    valid = false
+                end
+            else
+                -- Unsupported extra fields.
+                valid = false
+                _, index = skip_digits(value, index, last)
+            end
+        else
+            -- Modes not converted by this source are still consumed as a
+            -- complete colon group so their subparameters cannot leak into
+            -- the main SGR parameter parser.
+            _, index = skip_digits(value, index, last)
+        end
+    end
 
-				ok, index = read_optional_uint(value, index, last, nil)
+    -- Preserve the next top-level SGR parameter.
+    index = skip_to_semicolon(value, index, last)
 
-				if not ok then
-					valid = false
-				end
+    -- Indexed color.
+    if mode == 5 then
+        if valid and field_count <= 1 then
+            return palette_to_rgb(palette_index or 0), index
+        end
 
-			elseif field_count == 7 then
-				-- PE8: tolerance color space.
-				-- 0 = CIELUV, 1 = CIELAB.
-				local ok
+        return nil, index
+    end
 
-				ok, index = read_optional_uint(value, index, last, 1)
+    -- Implementation-defined color: no RGB conversion.
+    if mode == 0 then
+        return nil, index
+    end
 
-				if not ok then
-					valid = false
-				end
+    -- Transparent color.
+    -- witch-colors.ColorMark supports the explicit "NONE" value.
+    if mode == 1 then
+        if field_count == 0 then
+            return "NONE", index
+        end
 
-			else
-				-- Unsupported extra fields.
-				valid = false
+        return nil, index
+    end
 
-				local _, next_index = skip_digits(value, index, last)
-				index = next_index
-			end
+    if not valid then
+        return nil, index
+    end
 
-		else
-			-- Modes not converted by this source are still consumed as a
-			-- complete colon group so their subparameters cannot leak into
-			-- the main SGR parameter parser.
-			local _, next_index = skip_digits(value, index, last)
-			index = next_index
-		end
-	end
+    -- RGB.
+    if mode == 2 then
+        -- Optional non-standard shorthand, disabled by default:
+        -- R:G:B
+        if options.legacy_rgb and field_count == 3 then
+            if csid_rgb ~= nil and a ~= nil and b ~= nil then
+                return pack_rgb(csid_rgb, a, b), index
+            end
+        end
 
-	-- Preserve the next top-level SGR parameter.
-	index = skip_to_semicolon(value, index, last)
+        -- Standard ISO representation:
+        -- CSID:R:G:B[:PE6[:PE7[:PE8]]]
+        -- Empty and omitted trailing components default to 0.
+        return pack_rgb(a or 0, b or 0, c or 0), index
+    end
 
-	-- Indexed color.
-	if mode == 5 then
-		if valid and field_count <= 1 then
-			return palette_to_rgb(palette_index or 0), index
-		end
+    -- CMY.
+    if mode == 3 then
+        return options.cmy_cmyk
+            and direct_color(mode, a or 0, b or 0, c or 0)
+            or nil, index
+    end
 
-		return nil, index
-	end
+    -- CMYK.
+    if mode == 4 then
+        return options.cmy_cmyk
+            and direct_color(mode, a or 0, b or 0, c or 0, d or 0)
+            or nil, index
+    end
 
-	-- Implementation-defined color: no RGB conversion.
-	if mode == 0 then
-		return nil, index
-	end
-
-	-- Transparent color.
-	-- witch-colors.ColorMark supports the explicit "NONE" value.
-	if mode == 1 then
-		if field_count == 0 then
-			return "NONE", index
-		end
-
-		return nil, index
-	end
-
-	if not valid then
-		return nil, index
-	end
-
-	-- RGB.
-	if mode == 2 then
-		-- Optional non-standard shorthand, disabled by default:
-		-- R:G:B
-		if options.legacy_rgb and field_count == 3 then
-			if csid_rgb ~= nil and a ~= nil and b ~= nil then
-				return pack_rgb(csid_rgb, a, b), index
-			end
-		end
-
-		-- Standard ISO representation:
-		-- CSID:R:G:B[:PE6[:PE7[:PE8]]]
-		-- Empty and omitted trailing components default to 0.
-		return pack_rgb(a or 0, b or 0, c or 0), index
-	end
-
-	-- CMY.
-	if mode == 3 then
-		return options.cmy_cmyk
-			and direct_color(mode, a or 0, b or 0, c or 0)
-			or nil, index
-	end
-
-	-- CMYK.
-	if mode == 4 then
-		return options.cmy_cmyk
-			and direct_color(mode, a or 0, b or 0, c or 0, d or 0)
-			or nil, index
-	end
-
-	-- Unsupported ISO color mode.
-	return nil, index
+    -- Unsupported ISO color mode.
+    return nil, index
 end
 
 -- ============================================================================
@@ -642,101 +559,100 @@ end
 --- @return integer|string|nil color
 --- @return integer next_index
 local function read_extended_color(value, index, last, options)
-	local separator = byte(value, index)
+    local separator = byte(value, index)
 
-	if separator ~= COLON and separator ~= SEMICOLON then
-		return nil, index
-	end
+    if separator ~= COLON and separator ~= SEMICOLON then
+        return nil, index
+    end
 
-	local mode
-	mode, index = read_uint(value, index + 1, last, 255)
+    local mode
+    mode, index = read_uint(value, index + 1, last, 255)
 
-	if mode == nil then
-		return nil, skip_to_semicolon(value, index, last)
-	end
+    if mode == nil then
+        return nil, skip_to_semicolon(value, index, last)
+    end
 
-	local next_separator = byte(value, index)
+    local next_separator = byte(value, index)
 
-	-- ISO colon syntax. The first separator selects the syntax: after a
-	-- colon, semicolons separate top-level SGR parameters rather than
-	-- continuing the extended-color group.
-	if separator == COLON then
-		-- ISO modes 0 and 1 do not require additional parameter elements.
-		if mode == 0 and (next_separator == SEMICOLON or index > last) then
-			return nil, index
-		elseif mode == 1 and (next_separator == SEMICOLON or index > last) then
-			return "NONE", index
-		end
+    -- ISO colon syntax. The first separator selects the syntax: after a
+    -- colon, semicolons separate top-level SGR parameters rather than
+    -- continuing the extended-color group.
+    if separator == COLON then
+        -- ISO modes 0 and 1 do not require additional parameter elements.
+        if next_separator == SEMICOLON or index > last then
+            if mode == 0 then return nil, index end
+            if mode == 1 then return "NONE", index end
+        end
 
-		return read_colon_fields(value, index, last, mode, options)
-	end
+        return read_colon_fields(value, index, last, mode, options)
+    end
 
-	-- Mixed xterm/ISO separators: 38;2:CSID:R:G:B.
-	if next_separator == COLON then
-		if not options.mixed_sep then
-			return nil, skip_to_semicolon(value, index, last)
-		end
+    -- Mixed xterm/ISO separators: 38;2:CSID:R:G:B.
+    if next_separator == COLON then
+        if not options.mixed_sep then
+            return nil, skip_to_semicolon(value, index, last)
+        end
 
-		return read_colon_fields(value, index, last, mode, options)
-	end
+        return read_colon_fields(value, index, last, mode, options)
+    end
 
-	-- xterm semicolon syntax.
-	if next_separator ~= SEMICOLON then
-		return nil, index
-	end
+    -- xterm semicolon syntax.
+    if next_separator ~= SEMICOLON then
+        return nil, index
+    end
 
-	local arity
+    local arity
 
-	if mode == 5 then
-		arity = 1
-	elseif mode == 2 then
-		arity = 3
-	else
-		-- Unknown semicolon mode.
-		-- Do not guess its field count.
-		return nil, index
-	end
+    if mode == 5 then
+        arity = 1
+    elseif mode == 2 then
+        arity = 3
+    else
+        -- Unknown semicolon mode.
+        -- Do not guess its field count.
+        return nil, index
+    end
 
-	local a, b, c
-	local valid = true
+    local a, b, c
+    local valid = true
 
-	for i = 1, arity do
-		if byte(value, index) ~= SEMICOLON then
-			return nil, index
-		end
+    for i = 1, arity do
+        if byte(value, index) ~= SEMICOLON then
+            return nil, index
+        end
 
-		index = index + 1
+        index = index + 1
 
-		local channel
-		channel, index = read_uint(value, index, last, 255)
+        local channel
+        channel, index = read_uint(value, index, last, 255)
 
-		if channel == nil then
-			valid = false
-		end
+        if channel == nil then
+            valid = false
+        end
 
-		if i == 1 then
-			a = channel
-		elseif i == 2 then
-			b = channel
-		elseif i == 3 then
-			c = channel
-		end
-	end
+        if i == 1 then
+            a = channel
+        elseif i == 2 then
+            b = channel
+        elseif i == 3 then
+            c = channel
+        end
+    end
 
-	-- A colon after the final field is not part of the semicolon form.
-	if index <= last and byte(value, index) ~= SEMICOLON then
-		return nil, skip_to_semicolon(value, index, last)
-	end
+    -- A colon after the final field is not part of the semicolon form.
+    if index <= last and byte(value, index) ~= SEMICOLON then
+        return nil, skip_to_semicolon(value, index, last)
+    end
 
-	if not valid then
-		return nil, index
-	end
+    if not valid then
+        return nil, index
+    end
 
-	if mode == 5 then
-		return palette_to_rgb(a), index
-	end
+    if mode == 5 then
+        return palette_to_rgb(a), index
+    end
 
-	return pack_rgb(a, b, c), index
+    return pack_rgb(a, b, c), index
 end
 
 -- ============================================================================
@@ -749,20 +665,17 @@ end
 --- @return "fg"|"bg"|nil kind
 --- @return integer|nil color
 local function ansi_color(param)
-	if param >= 30 and param <= 37 then
-		return "fg", ANSI_COLORS[param - 30 + 1]
+    if param >= 30 and param <= 37 then
+        return "fg", ANSI_COLORS[param - 30 + 1]
+    elseif param >= 90 and param <= 97 then
+        return "fg", ANSI_COLORS[param - 90 + 8 + 1]
+    elseif param >= 40 and param <= 47 then
+        return "bg", ANSI_COLORS[param - 40 + 1]
+    elseif param >= 100 and param <= 107 then
+        return "bg", ANSI_COLORS[param - 100 + 8 + 1]
+    end
 
-	elseif param >= 90 and param <= 97 then
-		return "fg", ANSI_COLORS[param - 90 + 8 + 1]
-
-	elseif param >= 40 and param <= 47 then
-		return "bg", ANSI_COLORS[param - 40 + 1]
-
-	elseif param >= 100 and param <= 107 then
-		return "bg", ANSI_COLORS[param - 100 + 8 + 1]
-	end
-
-	return nil, nil
+    return nil, nil
 end
 
 -- ============================================================================
@@ -779,126 +692,104 @@ end
 --- @return integer|string|nil bg
 --- @return integer|string|nil sp
 local function find_colors(value, index, last, options)
-	local fg, bg, sp
+    local fg, bg, sp
 
-	-- An empty SGR parameter list is equivalent to 0.
-	local pending_empty = index > last
+    -- An empty SGR parameter list is equivalent to 0.
+    local pending_empty = index > last
 
-	while index <= last or pending_empty do
-		local param
+    while index <= last or pending_empty do
+        local param
 
-		if index > last then
-			param = 0
-			pending_empty = false
+        if index > last then
+            param = 0
+            pending_empty = false
+        elseif byte(value, index) == SEMICOLON then
+            -- Empty top-level parameter.
+            param = 0
+        else
+            param, index = read_uint(value, index, last, 255)
+        end
 
-		elseif byte(value, index) == SEMICOLON then
-			-- Empty top-level parameter.
-			param = 0
+        if param == 38 or param == 48 or param == 58 then
+            local color
+            color, index = read_extended_color(value, index, last, options)
 
-		else
-			param, index = read_uint(value, index, last, 255)
-		end
+            if color ~= nil then
+                if param == 38 then
+                    fg = color
+                elseif param == 48 then
+                    bg = color
+                else
+                    sp = color
+                end
+            end
+        elseif param ~= nil and byte(value, index) ~= COLON then
+            if param == 0 then
+                fg, bg, sp = nil, nil, nil
+            elseif param == 39 then
+                fg = nil
+            elseif param == 49 then
+                bg = nil
+            elseif param == 59 then
+                sp = nil
+            else
+                local kind, color = ansi_color(param)
 
-		if param == 38 or param == 48 or param == 58 then
-			local color
-			color, index = read_extended_color(value, index, last, options)
+                if kind == "fg" then
+                    fg = color
+                elseif kind == "bg" then
+                    bg = color
+                end
+            end
+        end
 
-			if color ~= nil then
-				if param == 38 then
-					fg = color
-				elseif param == 48 then
-					bg = color
-				else
-					sp = color
-				end
-			end
+        -- Ignore other SGR parameters and their colon subparameters.
+        index = skip_to_semicolon(value, index, last)
 
-		elseif param ~= nil and byte(value, index) ~= COLON then
-			if param == 0 then
-				fg, bg, sp = nil, nil, nil
+        if byte(value, index) == SEMICOLON then
+            index = index + 1
 
-			elseif param == 39 then
-				fg = nil
+            -- A trailing empty parameter is also equivalent to 0.
+            if index > last then
+                pending_empty = true
+            end
+        else
+            break
+        end
+    end
 
-			elseif param == 49 then
-				bg = nil
-
-			elseif param == 59 then
-				sp = nil
-
-			else
-				local kind, color = ansi_color(param)
-
-				if kind == "fg" then
-					fg = color
-				elseif kind == "bg" then
-					bg = color
-				end
-			end
-		end
-
-		-- Ignore other SGR parameters and their colon subparameters.
-		index = skip_to_semicolon(value, index, last)
-
-		if byte(value, index) == SEMICOLON then
-			index = index + 1
-
-			-- A trailing empty parameter is also equivalent to 0.
-			if index > last then
-				pending_empty = true
-			end
-		else
-			break
-		end
-	end
-
-	return fg, bg, sp
+    return fg, bg, sp
 end
 
 -- ============================================================================
 -- Parser source
 -- ============================================================================
 
----@class witch-colors.parsers.Sgr : witch-colors.Parser
----@field config? witch-colors.parsers.Sgr.Config
-local M = {
-	pattern = function(parser)
-		if read_config(parser).raw_c1 then
-			return PATTERNS_WITH_RAW_C1
-		end
-		return PATTERNS
-	end,
+M.pattern = function(_parser)
+    if M.config.raw_c1 then
+        return PATTERNS_WITH_RAW_C1
+    end
+    return PATTERNS
+end
 
-	resolve = function(parser, match, _line, _bufnr, _row)
-		local value = match.value
-		local len = #value
+M.resolve = function(_parser, match, _line, _bufnr, _row)
+    local value = match.value
+    local len = #value
 
-		if len < 2 or byte(value, len) ~= TERMINATOR then
-			return nil
-		end
+    if len < 2 or byte(value, len) ~= TERMINATOR then
+        return nil
+    end
 
-		-- O(1) lookup using the pattern supplied by PatternMatch.
-		local param_start = PARAM_START_BY_PATTERN[match.pattern]
+    -- O(1) lookup using the pattern supplied by PatternMatch.
+    local param_start = PARAM_START_BY_PATTERN[match.pattern]
 
-		if not param_start then
-			return nil
-		end
+    if not param_start then
+        return nil
+    end
 
-		local options = read_config(parser)
-		local fg, bg, sp = find_colors(value, param_start, len - 1, options)
-
-		if fg == nil and bg == nil and sp == nil then
-			return nil
-		end
-
-		return {
-			col_start = match.col_start,
-			col_end = match.col_end,
-			fg = fg,
-			bg = bg,
-			sp = sp,
-		}
-	end,
-}
+    local fg, bg, sp = find_colors(value, param_start, len - 1, M.config)
+    if fg == nil and bg == nil and sp == nil then return nil end
+    return { col_start = match.col_start, col_end = match.col_end, fg = fg, bg = bg, sp = sp }
+end
 
 return M

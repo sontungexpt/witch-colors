@@ -71,20 +71,22 @@
 --- @alias witch-colors.Source.Priority integer|fun(source: witch-colors.Source, bufnr: integer): integer|nil
 
 --- Fields shared by parser and provider implementations.
---- @class witch-colors.Source
+--- @generic C : table
+--- @class witch-colors.Source<C>
 --- @field priority?         witch-colors.Source.Priority Lower wins when marks overlap.
 --- @field extmark_priority? integer See `vim.api.nvim_buf_set_extmark`.
 --- @field render_scope?     witch-colors.RenderScope Defaults to "changed".
+--- @field config?           C Default source options (lazy module may define defaults; spec config overrides on load).
 
 --- `true` always enables; a list/map matches filetypes; a function decides dynamically.
 --- @alias witch-colors.SourceSpec.Enabled boolean|string[]|table<string, boolean>|fun(bufnr: integer, filetype: string): boolean|nil
 
 --- Fields shared by parser and provider config entries.
---- @class witch-colors.SourceSpec : witch-colors.Source
+--- @generic C : table
+--- @class witch-colors.SourceSpec<C> : witch-colors.Source<C>
 --- @field name?    string Defaults to its key in the config.
 --- @field enabled? witch-colors.SourceSpec.Enabled
---- @field path?    string Module whose implementation is loaded lazily.
-
+--- @field path?    string Module path for lazy-loaded implementation.
 
 
 -- ============================================================================
@@ -113,16 +115,23 @@
 
 --- Parser implementation (can be lazy-loaded via `path`).
 --- Parsers may expose additional custom APIs via module fields.
---- @class witch-colors.Parser : witch-colors.Source, { [string]: any }
+--- @generic C : table
+--- @class witch-colors.Parser<C> : witch-colors.Source<C>, { [string]: any }
 --- @field parse?    fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil Parse a line.
 --- @field pattern?  witch-colors.Parser.Pattern|witch-colors.Parser.PatternCallback Static pattern(s) or a generator.
 --- @field resolve?  fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil Called for each pattern match.
 
+--- Keyword list for per-line `when` filtering.
+--- Plain string matching by default (`plain ~= false`); set `lowered = true` to lowercase the line before matching (needles should be lowercase).
+---@class witch-colors.ParserSpec.When
+---@field [integer] string
+---@field plain? boolean Use plain text match (default true)
+---@field lowered? boolean Lowercase line before matching
+
 --- Parser config entry (keyed in `config.parsers`).
 --- @generic C : table
---- @class witch-colors.ParserSpec<C> : witch-colors.SourceSpec, witch-colors.Parser
---- @field config? C Parser-owned options (validate before use).
---- @field when?   string|string[]|{ [integer]: string, plain?: boolean, lowered?: boolean }|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): boolean Per-line condition (spec-only). String/list are plain keywords; table list supports `plain` (default true) and `lowered` (lower subject before match).
+--- @class witch-colors.ParserSpec<C> : witch-colors.SourceSpec<C>, witch-colors.Parser<C>
+--- @field when?   string|witch-colors.ParserSpec.When|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): boolean Per-line condition (spec-only). String/keyword list filters lines; function returns true to run.
 
 -- ============================================================================
 -- Providers
@@ -133,15 +142,15 @@
 --- Lifecycle calls `provide()` for visible ranges only. Providers should keep
 --- their own cache and call `require("witch-colors").invalidate(bufnr, first_row, last_row)`
 --- after updating cached data.
---- @class witch-colors.Provider : witch-colors.Source
+--- @generic C : table
+--- @class witch-colors.Provider<C> : witch-colors.Source<C>
 --- @field attach?  fun(provider: witch-colors.ProviderSpec) Called when the provider resolves as enabled. Not called again while attached.
 --- @field detach?  fun(provider: witch-colors.ProviderSpec) Called when an attached provider resolves as disabled.
 --- @field provide? fun(provider: witch-colors.ProviderSpec, bufnr: integer, first_row: integer, last_row: integer): witch-colors.RowColorMark[]|nil Return cached marks for the range.
 
 --- Provider config entry (keyed in `config.providers`).
 --- @generic C : table
---- @class witch-colors.ProviderSpec<C> : witch-colors.SourceSpec, witch-colors.Provider
---- @field config? C Provider-owned options (validate before use).
+--- @class witch-colors.ProviderSpec<C> : witch-colors.SourceSpec<C>, witch-colors.Provider<C>
 
 -- ============================================================================
 -- Configuration
