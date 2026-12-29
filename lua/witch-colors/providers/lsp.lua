@@ -24,18 +24,28 @@ local augroup = nil
 --- @type table<integer, witch-colors.providers.lsp.Cache>
 local cache = {}
 
+local lsp_pos = vim.pos and vim.pos.lsp
+local get_line_byte_from_position = vim.lsp.util._get_line_byte_from_position
+
 ---Convert an LSP position character offset to a buffer byte column.
 ---@param bufnr integer Buffer handle
 ---@param pos lsp.Position LSP position (`line`, `character`)
 ---@param encoding string LSP position encoding ("utf-8"|"utf-16"|"utf-32")
 ---@return integer col Byte index in the line
 local function col(bufnr, pos, encoding)
-    local line = vim.api.nvim_buf_get_lines(bufnr, pos.line, pos.line + 1, false)[1] or ""
     local char = pos.character or 0
-    if char == 0 or encoding == "utf-8" or encoding == "utf8" then
-        return char
+    if char == 0 then return 0 end
+    encoding = encoding or "utf-16"
+
+    if lsp_pos then
+        return lsp_pos(bufnr, pos, encoding).col
     end
-    -- Neovim 0.10+/0.13: convert UTF character index to byte index.
+
+    local line = api.nvim_buf_get_lines(bufnr, pos.line, pos.line + 1, false)[1] or ""
+    if encoding == "utf-8" or encoding == "utf8" then return char end
+    if get_line_byte_from_position then
+        return get_line_byte_from_position(line, char, encoding)
+    end
     return vim.str_byteindex(line, encoding, char, false)
 end
 
