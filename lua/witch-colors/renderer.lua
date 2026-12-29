@@ -11,8 +11,6 @@ local bor, lshift = bit.bor, bit.lshift
 local vim = vim
 local api = vim.api
 
-local nvim_set_hl = api.nvim_set_hl
-local nvim_get_hl = api.nvim_get_hl
 local nvim_get_color_by_name = api.nvim_get_color_by_name
 local nvim_buf_set_extmark = api.nvim_buf_set_extmark
 local nvim_buf_get_extmarks = api.nvim_buf_get_extmarks
@@ -162,7 +160,7 @@ function M.backdrop(bufnr)
         end
     end
 
-    return nvim_get_hl(0, { name = group, link = false, create = false }).bg
+    return api.nvim_get_hl(0, { name = group, link = false, create = false }).bg
         or (vim.o.background == "light" and WHITE or BLACK)
 end
 
@@ -446,7 +444,7 @@ local function ensure_group(spec, backdrop)
 
     local group = HL_GROUP_PREFIX .. key
 
-    nvim_set_hl(0, group, attrs)
+    api.nvim_set_hl(0, group, attrs)
     group_cache[key] = group
 
     return group
