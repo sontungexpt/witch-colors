@@ -6,7 +6,7 @@
 ---
 --- API:
 ---   pattern: string[]
----   resolve(parser, match, line, bufnr, row) -> mark|nil
+---   resolve(parser, match, ctx) -> mark|nil
 ---
 --- @module 'witch-colors.parsers.var'
 --- @author Tran Vo Son Tung
@@ -939,7 +939,9 @@ M.pattern = {
     SASS_VAR_PATTERN,
 }
 
-function M.resolve(_, match, line, bufnr)
+function M.resolve(_, match, ctx)
+    local line = ctx.line
+    local bufnr = ctx.bufnr
     local var_name = match.captures[1]
     if type(var_name) ~= "string" then
         return nil

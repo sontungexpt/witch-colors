@@ -772,7 +772,7 @@ M.pattern = function(_parser)
     return PATTERNS
 end
 
-M.resolve = function(_parser, match, _line, _bufnr, _row)
+M.resolve = function(_parser, match, _ctx)
     local value = match.value
     local len = #value
 

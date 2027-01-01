@@ -91,62 +91,62 @@ local config = {
         hex = {
             path = "witch-colors.parsers.hex",
             enabled = true,
-            when = { "#", "0x", "0X" },
+            cond = { "#", "0x", "0X" },
             -- config = { short = false },
         },
 
         rgb = {
             path = "witch-colors.parsers.rgb",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "rgb" },
+            cond = { lowered = true, "rgb" },
         },
 
         hsl = {
             path = "witch-colors.parsers.hsl",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "hsl" },
+            cond = { lowered = true, "hsl" },
         },
 
         hsl_bare = {
             path = "witch-colors.parsers.hsl.bare",
             enabled = css_like_enabled,
-            when = ":",
+            cond = ":",
         },
 
         hwb = {
             path = "witch-colors.parsers.hwb",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "hwb" },
+            cond = { lowered = true, "hwb" },
         },
 
         lab = {
             path = "witch-colors.parsers.lab",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "lab" },
+            cond = { lowered = true, "lab" },
         },
 
         lch = {
             path = "witch-colors.parsers.lch",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "lch" },
+            cond = { lowered = true, "lch" },
         },
 
         oklab = {
             path = "witch-colors.parsers.oklab",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "oklab" },
+            cond = { lowered = true, "oklab" },
         },
 
         oklch = {
             path = "witch-colors.parsers.oklch",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "oklch" },
+            cond = { lowered = true, "oklch" },
         },
 
         hsluv = {
             path = "witch-colors.parsers.hsluv",
             enabled = css_and_js_enabled,
-            when = { lowered = true, "hsluv" },
+            cond = { lowered = true, "hsluv" },
         },
 
         css_named = {
@@ -162,20 +162,20 @@ local config = {
                 latex = true,
                 bib = true,
             },
-            when = "!",
+            cond = "!",
         },
 
         mix = {
             path = "witch-colors.parsers.mix",
             enabled = css_preprocessor_enabled,
-            when = { lowered = true, "mix" },
+            cond = { lowered = true, "mix" },
         },
 
         var = {
             path = "witch-colors.parsers.var",
             enabled = css_and_js_enabled,
             render_scope = "viewport",
-            when = { lowered = true, "$", "var" },
+            cond = { lowered = true, "$", "var" },
         },
 
         ---@type witch-colors.ParserSpec<witch-colors.parsers.Sgr.Config>

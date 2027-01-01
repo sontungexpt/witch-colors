@@ -5,7 +5,7 @@
 ---
 --- API:
 ---   pattern: string
----   resolve(parser, match, line, bufnr) -> mark|nil
+---   resolve(parser, match, ctx) -> mark|nil
 ---   get_var(bufnr, name) -> string|nil
 ---
 --- @module 'witch-colors.parsers.tailwind'
@@ -25,17 +25,18 @@ local M = {
     -- The left frontier excludes identifier characters as well as `$` so the
     -- `bg-red-500` suffix of SCSS variables and CSS custom properties is not a match.
     pattern = "%f[%w_$%-]([%a]+)%-([%a][%w%-]*)%f[^%w%-]",
-    resolve = function(_parser, match, line, bufnr)
+    resolve = function(_parser, match, ctx)
+        local bufnr = ctx.bufnr
         local palette, version = v4.get_palette(bufnr)
         if version == "pending" then
             return nil
         end
 
         if version == "v4" then
-            return core.resolve(palette, match, line)
+            return core.resolve(palette, match, ctx)
         end
 
-        return core.resolve(v3.get_palette(bufnr), match, line)
+        return core.resolve(v3.get_palette(bufnr), match, ctx)
     end,
 
 }

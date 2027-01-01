@@ -20,6 +20,9 @@ local M = {}
 -- Lazy module specs
 -- ============================================================================
 
+--- Private key: marks a parser whose `cond` lazy-load gate has already passed.
+local COND_PASSED = {}
+
 --- Metatable `__index`: resolve a missing field from the spec's module.
 ---
 --- Merges spec.config into module.config on first load, then removes spec.config.
@@ -590,12 +593,12 @@ end
 
 --- Collect normalized color marks for a line range.
 ---
---- @param bufnr integer
---- @param first_row integer 0-based inclusive
---- @param lines string[]
---- @param parsers? witch-colors.ParserSpec[]
---- @param marks? witch-colors.RowColorMark[]
---- @param count? integer
+--- @param bufnr integer Buffer handle
+--- @param first_row integer 0-based inclusive start row
+--- @param lines string[] Buffer lines for the range
+--- @param parsers? witch-colors.ParserSpec[] Enabled parser specs
+--- @param marks? witch-colors.RowColorMark[] Existing marks to append to
+--- @param count? integer Existing mark count
 --- @return witch-colors.RowColorMark[] marks
 --- @return integer count
 function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
@@ -609,54 +612,80 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
 
     local lowered_lines = setmetatable({}, {
         __index = function(t, i)
-            local lowered = str_lower(lines[i])
-            t[i] = lowered
-            return lowered
+            local v = str_lower(lines[i])
+            t[i] = v
+            return v
+        end,
+    })
+
+    -- Upvalues for ctx/__index and loop state (no per-line allocations).
+    local row, line
+
+    local lazy_ctx = setmetatable({ bufnr = bufnr }, {
+        __index = function(_t, k)
+            if k == "line" then return line end
+            if k == "row" then return row end
+            if k == "line_lowered" then return lowered_lines[row - first_row + 1] end
         end,
     })
 
     for _, parser in ipairs(parsers) do
-        local parse = parser.parse
-        local patterns = parser.pattern
-        local resolve = parser.resolve
+        -- rawget: cond must be in setup spec (do not lazy-load module for it).
+        local cond = rawget(parser, "cond")
+        local cond_passed = cond == nil or parser[COND_PASSED] == true
 
-        -- rawget: when must be in setup spec (do not lazy-load module for it).
-        local when = rawget(parser, "when")
-        local when_type = type(when)
-
-        local when_count, when_lowered, when_plain = 0, false, false
-        if when_type == "table" then
-            when_count, when_lowered, when_plain = #when, when.lowered, when.plain ~= false
+        local cond_type, cond_count, cond_lowered, cond_plain = nil, 0, false, false
+        if not cond_passed then
+            cond_type = type(cond)
+            if cond_type == "table" then
+                cond_count, cond_lowered, cond_plain = #cond, cond.lowered, cond.plain ~= false
+            end
         end
 
-        local patterns_callable = type(patterns) == "function"
+        local parse, patterns, resolve, patterns_callable
+        if cond_passed then
+            parse = parser.parse
+            patterns = parser.pattern
+            resolve = parser.resolve
+            patterns_callable = type(patterns) == "function"
+        end
 
-        for line_index = 1, line_count do
-            local line = lines[line_index]
-            local row = first_row + line_index - 1
+        for i = 1, line_count do
+            row = first_row + i - 1 -- 0-based buffer row (i is 1-based lines[] index)
+            line = lines[i]
 
-            local should_run = true
-            if when_count > 0 then
-                should_run = false
-                local subject = when_lowered and lowered_lines[line_index] or line
-                for j = 1, when_count do
-                    if str_find(subject, when[j], 1, when_plain) then
-                        should_run = true
-                        break
+            local should_run = cond_passed
+            if not should_run then
+                if cond_count > 0 then
+                    local subject = cond_lowered and lowered_lines[i] or line
+                    for j = 1, cond_count do
+                        if str_find(subject, cond[j], 1, cond_plain) then
+                            should_run = true
+                            break
+                        end
                     end
+                elseif cond_type == "function" then
+                    should_run = cond(parser, line, lazy_ctx) == true
+                elseif cond_type == "string" then
+                    should_run = str_find(line, cond, 1, cond_plain) ~= nil
                 end
-            elseif when_type == "function" then
-                should_run = when(parser, line, bufnr, row) == true
-            elseif when_type == "string" then
-                should_run = str_find(line, when, 1, when_plain) ~= nil
+
+                if should_run then
+                    parser[COND_PASSED] = true
+                    cond_passed = true
+                    parse = parser.parse
+                    patterns = parser.pattern
+                    resolve = parser.resolve
+                    patterns_callable = type(patterns) == "function"
+                end
             end
 
             if should_run then
                 if parse then
-                    local parsed = parse(parser, line, bufnr, row)
+                    local parsed = parse(parser, line, lazy_ctx)
                     if parsed then
-                        for i = 1, #parsed do
-                            local mark = parsed[i]
+                        for pi = 1, #parsed do
+                            local mark = parsed[pi]
                             if mark then
                                 count = count + 1
                                 marks[count] = normalize_mark(mark, parser, row)
@@ -668,7 +697,7 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
                 local line_patterns, is_final = patterns, false
                 if patterns_callable then
                     --- @cast patterns function
-                    line_patterns, is_final = patterns(parser, line, bufnr, row)
+                    line_patterns, is_final = patterns(parser, line, lazy_ctx)
                     if is_final then
                         patterns = line_patterns
                         patterns_callable = false
@@ -678,11 +707,11 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
                     --- @cast line_patterns witch-colors.Parser.Pattern
                     local matches, mcount = find_matches(line, line_patterns)
                     if matches then
-                        for i = 1, mcount do
-                            local match = matches[i]
+                        for mi = 1, mcount do
+                            local match = matches[mi]
                             local mark
                             if resolve then
-                                mark = resolve(parser, match, line, bufnr, row)
+                                mark = resolve(parser, match, lazy_ctx)
                             else
                                 mark = {
                                     color = match.value,

@@ -16,7 +16,6 @@ local bor = bit.bor
 
 local str_byte, str_sub, str_lower = string.byte, string.sub, string.lower
 
-local shared = require("witch-colors.parsers.shared")
 local lazy = require("witch-colors.util.lazy")
 
 ---@module "witch-colors.parsers.css-named.palette"

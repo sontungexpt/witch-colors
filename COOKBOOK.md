@@ -59,7 +59,7 @@ require("witch-colors").setup({
     my_brand = {
       enabled = { "lua", "css" }, -- true | { "lua", "css" } | { lua = true } | fun(bufnr, ft): boolean
       pattern = "brand%-blue",
-      resolve = function(parser, match, line, bufnr, row)
+      resolve = function(parser, match, ctx)
         return {
           color = "#0055FF",
           col_start = match.col_start,
@@ -158,15 +158,15 @@ Rules:
 - `pattern` can be used without `resolve` (match text is used as `color`).
 - `parse` can be used alone.
 
-### Optional: `when` (parser only, performance)
+### Optional: `cond` (parser only, lazy-load gate)
 
-`when` is a cheap per-line check (spec-only). If it doesn't match, the parser is skipped for that line.
+`cond` is a one-time lazy-load gate (spec-only). It is checked per line until it passes once; after that the parser loads and `cond` is not evaluated again.
 
 ```lua
 parsers.var = {
   path = "witch-colors.parsers.var",
   enabled = css_and_js_enabled,
-  when = function(_, line)
+  cond = function(_, line)
     return line:find("$", 1, true) ~= nil or line:lower():find("var", 1, true) ~= nil
   end,
 }
@@ -175,7 +175,7 @@ parsers.var = {
 Values:
 - `"var("` — plain text keyword
 - `{ "#", "0x", "0X" }` — any plain text keyword
-- `function(parser, line, bufnr, row) return true end` — custom logic
+- `function(parser, line, ctx) return true end` — custom logic (return true to load parser)
 
 ### A) `pattern` + `resolve` (simple)
 
@@ -184,7 +184,7 @@ Use when Lua patterns can find the token and one match maps to one color.
 ```lua
 my_parser = {
   pattern = "my%-color%-%w+", -- string | string[]
-  resolve = function(parser, match, line, bufnr, row)
+  resolve = function(parser, match, ctx)
     -- return one mark or nil
   end,
 }
@@ -202,7 +202,7 @@ pattern = { "0x%x%x%x%x%x%x", "#%x%x%x%x%x%x" } -- multiple patterns
 -- Return:
 --   patterns, is_final
 -- is_final=true means: cache patterns for this collection (don't call again per line)
-pattern = function(parser, line, bufnr, row)
+pattern = function(parser, line, ctx)
   if line:find("color", 1, true) then
     return "color%((%d+),(%d+),(%d+)%)", false
   end
@@ -215,11 +215,9 @@ end
 ```lua
 ---@param parser witch-colors.ParserSpec
 ---@param match { col_start: integer, col_end: integer, value: string, pattern: string, captures: { n: integer, [integer]: any } }
----@param line string
----@param bufnr integer
----@param row integer
+---@param ctx witch-colors.LineContext
 ---@return witch-colors.SemanticColorMark|nil
-resolve = function(parser, match, line, bufnr, row) end
+resolve = function(parser, match, ctx) end
 ```
 
 `match` fields:
@@ -235,7 +233,7 @@ Use when you need custom scanning/state/multiple marks per line.
 
 ```lua
 my_parser = {
-  parse = function(parser, line, bufnr, row)
+  parse = function(parser, line, ctx)
     -- return mark[] or nil
   end,
 }
@@ -246,10 +244,9 @@ my_parser = {
 ```lua
 ---@param parser witch-colors.ParserSpec
 ---@param line string
----@param bufnr integer
----@param row integer
+---@param ctx witch-colors.LineContext
 ---@return witch-colors.SemanticColorMark[]|nil
-parse = function(parser, line, bufnr, row) end
+parse = function(parser, line, ctx) end
 ```
 
 Notes:
@@ -381,7 +378,7 @@ require("witch-colors").setup({
 
 **Mental model (3 rules):**
 
-1. **Setup spec** tells witch-colors *when* to load (`path`, `enabled`, `when`).
+1. **Setup spec** tells witch-colors *when* to load (`path`, `enabled`, `cond`).
 2. **Module** contains the real code and default `config`.
 3. If both have `config`, **spec config overrides module defaults** on first load (deep merge).
 
@@ -399,7 +396,7 @@ require("witch-colors").setup({
 | --- | --- | --- | --- |
 | `path` | ✅ required | ❌ | Module to `require()`. |
 | `enabled` | ✅ required | ❌ | Checked before loading module. |
-| `when` | ✅ optional (parser) | ❌ | Spec-only prefilter (runs before load). |
+| `cond` | ✅ optional (parser) | ❌ | One-time lazy-load gate (checked until first match). |
 | `config` | ✅ optional override | ✅ recommended defaults | Spec overrides module defaults on first lazy load. |
 | `parse` / `pattern` / `resolve` | optional (inline) | ✅ recommended | Parser logic. |
 | `attach` / `detach` / `provide` | optional (inline) | ✅ recommended | Provider logic. |
@@ -455,7 +452,7 @@ require("witch-colors").setup({
 Notes:
 - `parser.config` and `M.config` are the same config table (after lazy load/merge).
 - Merge behavior is the same as `setup()`: maps merge recursively, lists replace.
-- `when` stays in spec because it is checked before loading the module.
+- `cond` stays in spec because it is checked before loading the module.
 - Inline specs (no `path`) just use `parser.config` / `provider.config` directly.
 
 ### Provider module example (same config pattern)
@@ -564,7 +561,7 @@ return M
 - Prefer `color` for normal parser/provider output; use explicit `fg/bg/sp` only when needed.
 - Keep `render_scope = "changed"` unless correctness requires `viewport`.
 - Use `priority` only for real overlap conflicts.
-- For `path` modules, keep `enabled`/`when` in setup spec; put default `config` in the module and use spec `config` only for overrides.
+- For `path` modules, keep `enabled`/`cond` in setup spec; put default `config` in the module and use spec `config` only for overrides.
 - Return `nil` when there is nothing to render.
 - Make async callbacks safe: check buffer validity (`vim.api.nvim_buf_is_valid`) before invalidating if needed.
 

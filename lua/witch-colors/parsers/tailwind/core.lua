@@ -157,9 +157,10 @@ end
 ---Resolve a parsed utility match to a color mark (nil when not a valid Tailwind color token).
 ---@param palette witch-colors.parsers.Tailwind.Palette Composed palette to resolve against
 ---@param match witch-colors.PatternMatch Pattern match containing utility/color captures
----@param line string Full source line (used for defensive prefix checks)
+---@param ctx witch-colors.LineContext Parse context
 ---@return witch-colors.SemanticColorMark|nil mark Color mark with range, or nil if unresolved
-function M.resolve(palette, match, line)
+function M.resolve(palette, match, ctx)
+    local line = ctx.line
     -- Keep this guard as a defensive check for callers using custom patterns.
     -- match.col_start is zero-based, so this reads the byte immediately before it.
     local previous = line and match.col_start and line:byte(match.col_start)

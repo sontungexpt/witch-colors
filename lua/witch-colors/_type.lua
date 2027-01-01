@@ -93,6 +93,13 @@
 -- Parsers
 -- ============================================================================
 
+--- Reusable parser callback context (one per parse pass, mutated per line).
+---@class witch-colors.LineContext
+---@field bufnr integer Buffer handle
+---@field line string Current line text
+---@field row integer 0-based buffer row
+---@field line_lowered string Lowercased current line (lazy, from cached lowered lines)
+
 --- @alias witch-colors.PatternMatch.Captures { n: integer, [integer]: any }
 
 --- @class witch-colors.PatternMatch
@@ -111,19 +118,19 @@
 ---  - is_final: When true, the patterns are cached for the rest of the current
 ---    collection and the callback is not invoked again during it.
 ---    Otherwise the callback is invoked for each line.
---- @alias witch-colors.Parser.PatternCallback fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.Parser.Pattern|nil, boolean|nil
+--- @alias witch-colors.Parser.PatternCallback fun(parser: witch-colors.ParserSpec, line: string, ctx: witch-colors.LineContext): witch-colors.Parser.Pattern|nil, boolean|nil
 
 --- Parser implementation (can be lazy-loaded via `path`).
 --- Parsers may expose additional custom APIs via module fields.
 --- @generic C : table
 --- @class witch-colors.Parser<C> : witch-colors.Source<C>, { [string]: any }
---- @field parse?    fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark[]|nil Parse a line.
+--- @field parse?    fun(parser: witch-colors.ParserSpec, line: string, ctx: witch-colors.LineContext): witch-colors.SemanticColorMark[]|nil Parse a line.
 --- @field pattern?  witch-colors.Parser.Pattern|witch-colors.Parser.PatternCallback Static pattern(s) or a generator.
---- @field resolve?  fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, line: string, bufnr: integer, row: integer): witch-colors.SemanticColorMark|nil Called for each pattern match.
+--- @field resolve?  fun(parser: witch-colors.ParserSpec, match: witch-colors.PatternMatch, ctx: witch-colors.LineContext): witch-colors.SemanticColorMark|nil Called for each pattern match.
 
---- Keyword list for per-line `when` filtering.
+--- Keyword list for `cond` lazy-load gate.
 --- Plain string matching by default (`plain ~= false`); set `lowered = true` to lowercase the line before matching (needles should be lowercase).
----@class witch-colors.ParserSpec.When
+---@class witch-colors.ParserSpec.Cond
 ---@field [integer] string
 ---@field plain? boolean Use plain text match (default true)
 ---@field lowered? boolean Lowercase line before matching
@@ -131,7 +138,7 @@
 --- Parser config entry (keyed in `config.parsers`).
 --- @generic C : table
 --- @class witch-colors.ParserSpec<C> : witch-colors.SourceSpec<C>, witch-colors.Parser<C>
---- @field when?   string|witch-colors.ParserSpec.When|fun(parser: witch-colors.ParserSpec, line: string, bufnr: integer, row: integer): boolean Per-line condition (spec-only). String/keyword list filters lines; function returns true to run.
+--- @field cond?   string|witch-colors.ParserSpec.Cond|fun(parser: witch-colors.ParserSpec, line: string, ctx: witch-colors.LineContext): boolean One-time lazy-load gate (spec-only). Checked per line until it passes once; after pass the parser loads and `cond` is never evaluated again.
 
 -- ============================================================================
 -- Providers
