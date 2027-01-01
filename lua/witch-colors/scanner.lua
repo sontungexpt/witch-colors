@@ -634,7 +634,7 @@ function M.collect_parser_marks(bufnr, first_row, lines, parsers, marks, count)
         local cond = rawget(parser, "cond")
         local cond_passed = cond == nil or parser[COND_PASSED] == true
 
-        local cond_type, cond_count, cond_lowered, cond_plain = nil, 0, false, false
+        local cond_type, cond_count, cond_lowered, cond_plain = nil, 0, false, true
         if not cond_passed then
             cond_type = type(cond)
             if cond_type == "table" then
